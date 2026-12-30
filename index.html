@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Soccer pong</title>
-<meta name="claude:search" content="A 3D soccer game that plays like Pong. Run a red goalkeeper around the penalty box and charge at the bouncing ball to shoot it past the blue computer keeper. A gentle touch passes to one of two teammates, whose shot the player then aims at a target in the goal, and a fast run makes a hard shot. A sunny stadium with a striped pitch and a crowd, eleven modes (30 hero levels where you draw passes and shots to win stars, classic, timed, penalties, survival, targets, power-ups, tournament, crazy rules, two players on one screen, and online against a friend), three difficulty levels, and keyboard, mouse or touch controls. Also like air hockey or table football.">
+<meta name="claude:search" content="A 3D soccer game that plays like Pong. Run a red goalkeeper around the penalty box and charge at the bouncing ball to shoot it past the blue computer keeper. A gentle touch passes to one of two teammates, whose shot the player then aims at a target in the goal, and a fast run makes a hard shot. A sunny stadium with a striped pitch and a crowd, eleven modes (30 hero levels where you draw passes and shots to win stars, classic, timed, penalties, survival, targets, power-ups, tournament, crazy rules, two players on one screen, and online against a friend), nine computer levels, and keyboard, mouse or touch controls. Also like air hockey or table football.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;900&display=swap">
 <style>
@@ -57,8 +57,8 @@ p{margin:0}
 #create,#copy{background:var(--red);color:#fff}#join{background:var(--blue);color:#fff}#cancel{background:#e6ebf4}
 #code{font-weight:900;font-size:40px;letter-spacing:.12em;line-height:1.1}
 #note{font-weight:700}#note:empty{display:none}
-#levels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-#levels button{background:#e6ebf4;padding:8px 4px}
+#levels{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:4px}#levels b{grid-column:1/-1}
+#levels button{background:#e6ebf4;padding:8px 0;font-size:18px}
 #levels button[aria-pressed=true]{background:var(--ink);color:#fff;opacity:1}
 #go{background:var(--red);color:#fff;font-size:20px;min-height:54px}
 #pass{position:fixed;right:20px;bottom:calc(max(20px,5vh) + 84px);display:flex;gap:10px;pointer-events:none}
@@ -86,7 +86,7 @@ p{margin:0}
   <p id="text">Five a side. Move your keeper with the arrow keys, mouse or a finger. When a teammate has the ball, shoot or pass it on. First to 5 goals wins.</p>
   <div id="aims" hidden></div>
   <div id="map" role="group" aria-label="Level" hidden></div>
-  <div id="levels" role="group" aria-label="Difficulty"><button data-l="easy">Easy</button><button data-l="normal">Normal</button><button data-l="hard">Hard</button></div>
+  <div id="levels" role="group" aria-label="Computer level"><b id="levelName"></b><button data-l="1">1</button><button data-l="2">2</button><button data-l="3">3</button><button data-l="4">4</button><button data-l="5">5</button><button data-l="6">6</button><button data-l="7">7</button><button data-l="8">8</button><button data-l="9">9</button></div>
   <div id="lobby" hidden>
     <div id="lobbyStart"><button id="create">Create a game</button>
       <div class="row"><input id="friendCode" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Code" aria-label="Your friend's code"><button id="join">Join</button></div></div>
@@ -104,6 +104,7 @@ p{margin:0}
 <script>
 {
 // ---- Settings: easy things to change ----
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const GOALS_TO_WIN = 5;          // most modes
 const CUP_GOALS = 3;             // Tournament matches
 const MATCH_TIME = 120;          // Timed match, in seconds
@@ -119,13 +120,27 @@ const DRIBBLE = 3.4;             // how fast your players run with the ball
 const RESHAPE = 25;              // seconds before a team changes its formation
 const GRAVITY = 16, BOUNCE = .74, TOP_SPEED = 44;
 const MY_POWER = 1.3;            // extra speed on your own shots
-const LEVELS = {                 // speed: sideways. power: charge at the ball. miss: how badly it can misjudge. shot: its teammates' kicks.
-                                 // spread: how wide its players stand when you aim (wider leaves a bigger gap). pass: how often they pass. tackle: seconds a defender needs beside you to win the ball
-                                 // pen: its penalty speed. guess: how often it dives the right way. board: how fast targets slide
-  easy:   { speed: 1.9, power: 2, miss: 3.4, shot: 13, spread: 5.8, pass: .4, tackle: 1.8, pen: 14, guess: .25, board: .9 },
-  normal: { speed: 2.8, power: 4, miss: 3,   shot: 15.5, spread: 5.5, pass: .5, tackle: 1.2, pen: 20, guess: .4, board: 1.7 },
-  hard:   { speed: 4.7, power: 7, miss: 2.2, shot: 19, spread: 4.7, pass: .6, tackle: .7, pen: 22, guess: .52, board: 2.7 }
+// How good the computer is, from level 1 to level 9. Each list is for levels 1, 3, 5, 7 and 9; the levels in between are worked out.
+const SKILLS = {
+  speed: [1.4, 1.9, 2.7, 4, 5.3],     // the keeper: how fast it moves,
+  save: [1.8, 2.4, 3.6, 4.9, 6.1],      // how fast it moves to a shot,
+  miss: [3.8, 3.1, 2.4, 1.7, 1.15],        // how badly it can misjudge the ball,
+  angle: [.05, .12, .2, .28, .32],      // how well it covers the side the ball is on,
+  power: [1.5, 2.5, 4, 6, 9],           // and how hard it charges at the ball
+  track: [2.4, 3.2, 4, 5, 6.2],         // defenders: how fast they run back,
+  mark: [3.2, 2.4, 1.8, 1.3, .9],       // how far they stand from your players,
+  cut: [.8, .55, .38, .22, .1],         // seconds before they react to a pass,
+  tackle: [2.4, 1.8, 1.2, .8, .45],     // seconds beside you to win the ball,
+  press: [0, -.1, -.25, -.45, -.6],     // and how far to the goal side they challenge
+  shot: [11, 13, 16, 19, 22],       // attackers: how hard they shoot,
+  pass: [.3, .4, .5, .6, .7],           // and how often they pass
+  pen: [12, 15, 19, 21.5, 23],            // penalties: how hard they shoot,
+  guess: [.15, .28, .4, .48, .55],       // and how often the keeper dives the right way
+  board: [.7, 1, 1.7, 2.5, 3.4]         // how fast the targets slide
 };
+const LEVELS = Array.from({ length: 10 }, (_, n) => Object.fromEntries(Object.entries(SKILLS).map(([k, v]) => {
+  const at = clamp((n - 1) / 2, 0, 4), i = Math.min(3, Math.floor(at)); return [k, v[i] + (v[i + 1] - v[i]) * (at - i)];
+})));
 // Real five-a-side formations, without the keeper. Each spot is [left or right, how far up the pitch: + is your own half, - is theirs].
 // push: 1 attacks, -1 defends. The last two spots are for the players with attackers' numbers.
 const SHAPES = [
@@ -142,7 +157,6 @@ const BOX = { x: 4.4, front: 8.8, back: L - .7 };  // where a keeper may stand
 const ARMS = 1.05, BODY = .32, TALL = 2.1;       // keeper size
 let R = BALL;                    // ball size, which Crazy mode can change
 const $ = id => document.getElementById(id);
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 const first = { id: 0, x: 0, y: R, z: 0, vx: 0, vy: 0, vz: 0 }, second = { ...first, id: 1 };
@@ -161,18 +175,18 @@ function newShape(side) {
   shape[side] = from[Math.floor(Math.random() * from.length)]; reshape[side] = RESHAPE * (.8 + Math.random() * .5);
 }
 let holder = null, owner = 0; // who has the ball at their feet, and which side touched it last
-let us = 0, them = 0, level = 'normal', state = 'menu'; // menu, playing, paused, over
+let us = 0, them = 0, level = 3, state = 'menu'; // menu, playing, paused, over
 let mode = 'classic';         // classic, timed, pens, survival, targets, power, cup, crazy, duel
 // Tournament
 const CUP = [
-  { stage: 'Quarter-final', team: 'Yellow Hornets', level: 'easy', shirt: '#f2b90f', shorts: '#1b1b22' },
-  { stage: 'Semi-final', team: 'Purple Storm', level: 'normal', shirt: '#7a35c9', shorts: '#ffffff' },
-  { stage: 'Final', team: 'Black Panthers', level: 'hard', shirt: '#22242c', shorts: '#22242c' }
+  { stage: 'Quarter-final', team: 'Yellow Hornets', level: 3, shirt: '#f2b90f', shorts: '#1b1b22' },
+  { stage: 'Semi-final', team: 'Purple Storm', level: 5, shirt: '#7a35c9', shorts: '#ffffff' },
+  { stage: 'Final', team: 'Black Panthers', level: 7, shirt: '#22242c', shorts: '#22242c' }
 ];
 let round = 0;
 const pvp = () => mode === 'duel' || mode === 'online'; // two people
 const champion = () => mode === 'cup' && state === 'over' && round === CUP.length - 1 && us > them;
-const skill = () => LEVELS[mode === 'cup' ? CUP[round].level : pvp() ? 'normal' : level];
+const skill = () => LEVELS[mode === 'cup' ? CUP[round].level : pvp() ? 5 : level];
 // Crazy: a new silly rule after every goal
 const RULES = { moon: 'Moon gravity', giant: 'Giant ball', two: 'Two balls', tiny: 'Tiny keepers' };
 let rule = '';
@@ -296,6 +310,37 @@ function pass(p, to) {
   to.passes = p.passes + 1; holder = null; p.rest = .6; p.kick = 1; owner = p.side; thump(150, .4);
 }
 
+// The computer's team without the ball: each defender gets a job, and jobs[] says where to stand
+let passTime = 0;                                            // how long your pass has been on its way
+function defend(presser, near, dt) {
+  const jobs = new Map(), lv = skill(), h = holder || ball, v = Math.hypot(ball.vx, ball.vz);
+  passTime = !holder && ball.to ? passTime + dt : 0;
+  let free = mates.filter(m => m.side < 0 && m !== presser && m !== near && (!spare || m.half > 0 === ball.id > 0));
+  const send = (m, x, z, fast) => { jobs.set(m, [x, z, fast]); free = free.filter(o => o !== m); };
+  // A pass is on its way: whoever can get to it first goes to cut it out
+  if (passTime > lv.cut && v > 4) {
+    let best = null;
+    for (const m of free) for (let t = .05; t < 1.2; t += .08) {
+      const x = ball.x + ball.vx * t, z = ball.z + ball.vz * t, late = (Math.hypot(x - m.x, z - m.z) - .6) / lv.track;
+      if (late < t) { if (!best || t < best.t) best = { m, x, z, t }; break; }
+    }
+    if (best) send(best.m, best.x, best.z, lv.track + .6);
+  }
+  // One stays between the ball and the goal
+  if (free.length && h.z > 2 - L) {
+    const far = Math.min((h.z + L) * .5, 4.5), n = Math.hypot(h.x, h.z + L) || 1, x = h.x - h.x / n * far, z = h.z - (h.z + L) / n * far;
+    send(free.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0], x, z, lv.track);
+  }
+  // The others mark your players, the most dangerous first, on the goal side
+  for (const r of mates.filter(m => m.side > 0 && m !== holder && (!spare || m.half > 0 === ball.id > 0)).sort((a, b) => a.z - b.z)) {
+    if (!free.length) break;
+    const gx = -r.x, gz = -L - r.z, n = Math.hypot(gx, gz) || 1, bx = h.x - r.x, bz = h.z - r.z, k = Math.hypot(bx, bz) || 1;
+    const x = r.x + (gx / n * .7 + bx / k * .5) * lv.mark, z = r.z + (gz / n * .7 + bz / k * .5) * lv.mark;
+    send(free.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0], x, z, lv.track);
+  }
+  return jobs;
+}
+
 // Outfield players keep the team's formation, which slides with the ball. The closest one goes to a loose ball, and a pass is met on its way.
 function moveMates(dt) {
   const v = Math.hypot(ball.vx, ball.vz), duel = pvp();
@@ -316,6 +361,7 @@ function moveMates(dt) {
       if (h.pressed > (duel ? 1.2 : h.side > 0 ? skill().tackle : .9)) { h.rest = 1.2; h.vx = h.vz = 0; presser.kick = 1; take(presser); presser = null; }
     }
   }
+  const jobs = !duel && timer <= 0 && (holder ? holder.side > 0 : owner > 0) ? defend(presser, near[-1], dt) : null;
   for (const p of mates) {
     if (spare && p.half > 0 !== ball.id > 0) continue;        // with two balls, each pair looks after one
     p.rest -= dt;
@@ -335,9 +381,10 @@ function moveMates(dt) {
       const t = Math.max(.3, ((p.x - ball.x) * ball.vx + (p.z - ball.z) * ball.vz) / (v || 1));
       tx = ball.x + ball.vx / (v || 1) * t; tz = (ball.z + ball.vz / (v || 1) * t) * p.side; fast = 8;
     } else if (p === presser && holder && holder.side !== p.side) {                                              // come in from the side, so the way to goal stays open
-      tx = holder.x + (Math.sign(p.x - holder.x) || 1) * .9; tz = holder.z * p.side; fast = human ? 4 : skill().speed + 1.2;
+      tx = holder.x + (Math.sign(p.x - holder.x) || 1) * .9; tz = holder.z * p.side + (human ? 0 : skill().press); fast = human ? 4 : skill().track + .2;
     } else if (p === near[p.side] && !(ball.to && mine)) { tx = ball.x; if (v < 10) tz = q; fast = human ? 6.5 : skill().speed + .3; far = L - .8; }
-    else if ((p.side < 0 || duel) && (holder ? holder.side !== p.side : owner === -p.side) && Math.abs(hx) > 1) { tx = Math.sign(hx) * skill().spread; fast = 5; }
+    else if (jobs && jobs.has(p)) { const [x, z, quick] = jobs.get(p); tx = x; tz = z * p.side; fast = quick; far = BOX.front + .8; }
+    else if (duel && (holder ? holder.side !== p.side : owner === -p.side) && Math.abs(hx) > 1) { tx = Math.sign(hx) * 5.5; fast = 5; }
     tx = clamp(tx, .8 - W, W - .8); tz = p.side * clamp(tz, -far, far === BOX.front ? far - .8 : far);
     p.vx = clamp((tx - p.x) * 8, -fast, fast); p.vz = clamp((tz - p.z) * 8, -fast, fast);
     p.x += p.vx * dt; p.z += p.vz * dt;
@@ -391,14 +438,15 @@ function moveCpu(dt) {
   const danger = b => b.z - (b.vz < 0 ? 4 : 0);        // with two balls, watch the more dangerous one
   if (spare && danger(spare.ball) < danger(ball)) swap();
   const lv = skill(), ahead = ball.z - cpu.z;
-  let tx = 0, tz = 1.4 - L, dash = lv.speed;
+  let tx = clamp(ball.x * lv.angle, -1.8, 1.8), tz = 1.4 - L, dash = lv.speed, side = lv.speed;
   if (ball.vz < -.5 || ball.z < -7) {
     const near = clamp((ball.z + L) / 8, .25, 1);  // judges better as the ball gets close
     tx = ball.x + cpu.err * near;
+    if (ball.vz < -14) { side = lv.save; tx = ball.x + ball.vx / -ball.vz * (ball.z - cpu.z) * .8 + cpu.err * near; } // a shot: go where it is heading
     if (ahead < -.1) tz = -BOX.back;                 // ball got behind: hurry back
     else if (ball.z < 1.5 - BOX.front && ahead < 1.2 + Math.max(0, -ball.vz) * .22 && Math.abs(ball.x - cpu.x) < 1.6) { tz = 0; dash = lv.power; }
   }
-  run(cpu, clamp((tx - cpu.x) * 10, -lv.speed, lv.speed), clamp((tz - cpu.z) * 10, -dash, dash), 60, dt);
+  run(cpu, clamp((tx - cpu.x) * 10, -side, side), clamp((tz - cpu.z) * 10, -dash, dash), 60, dt);
 }
 
 // The harder a keeper runs at the ball, the harder it flies off.
@@ -878,6 +926,8 @@ function pace() {
 
 // ---- Screens ----
 const time = s => Math.floor(Math.ceil(s) / 60) + ':' + String(Math.ceil(s) % 60).padStart(2, '0');
+try { const n = +localStorage.getItem('soccer-level'); if (n >= 1 && n <= 9) level = Math.round(n); } catch {}
+for (const m of ['survival', 'targets']) [['easy', 3], ['normal', 5], ['hard', 7]].forEach(([was, n]) => { best[m + '-' + n] ??= best[m + '-' + was]; }); // records from before the nine levels
 const bestNow = () => best[mode + '-' + level] || 0;
 const ABOUT = {
   power: 'Knock the ball into a floating box to win its power for your team. First to ' + GOALS_TO_WIN + ' goals wins.',
@@ -904,7 +954,7 @@ function showInfo() {
     '<i class="' + (list[i] === undefined ? '' : list[i] ? 'y' : 'n') + '"></i>').join('') + '</div>';
   const left = LIVES - them, n = Math.max(KICKS, kicks.us.length, kicks.them.length);
   const html = state === 'menu' ? '' : mode === 'hero' ? '<div>' + (H.n + 1) + '. ' + HERO[H.n].t + '</div>' + aimList() : {
-    classic: 'First to ' + GOALS_TO_WIN, duel: 'First to ' + GOALS_TO_WIN, online: 'First to ' + GOALS_TO_WIN,
+    classic: 'First to ' + GOALS_TO_WIN + ', CPU level ' + level, duel: 'First to ' + GOALS_TO_WIN, online: 'First to ' + GOALS_TO_WIN,
     crazy: RULES[rule], cup: CUP[round].stage + ': ' + CUP[round].team,
     power: fx.length ? fx.map(e => '<div>' + (e.side > 0 ? 'You: ' : 'CPU: ') + POWERS[e.kind].name + ' ' + Math.ceil(e.left) + '</div>').join('') : 'Hit the box for a power',
     timed: clock > 0 ? time(clock) : 'Next goal wins',
@@ -935,8 +985,9 @@ function show() {
       + '<small>' + starsOf(n).map(on => on ? '<b>\u2605</b>' : '\u2605').join('') + '</small></button>').join('');
   }
   for (const b of $('modes').children) b.setAttribute('aria-pressed', b.dataset.m === mode);
-  for (const b of $('levels').children) {
-    b.setAttribute('aria-pressed', b.dataset.l === level);
+  $('levelName').textContent = 'CPU level ' + level + ': ' + ['', 'Beginner', 'Very easy', 'Easy', 'Fair', 'Normal', 'Tricky', 'Hard', 'Expert', 'Unbeatable?'][level];
+  for (const b of $('levels').querySelectorAll('button')) {
+    b.setAttribute('aria-pressed', +b.dataset.l === level);
     b.disabled = paused;
   }
   const extra = record ? ' New best!' : ' Your best is ' + bestNow() + '.';
@@ -1938,7 +1989,7 @@ $('copy').onclick = async () => {
   catch { note('Send your friend this link: ' + link); }
 };
 $('modes').onclick = e => { if (e.target.dataset.m) { if (net) endNet(); mode = e.target.dataset.m; note(''); if (mode === 'hero') { const n = HERO.findIndex((_, i) => !starsOf(i)[0]); H.n = n < 0 ? 0 : n; } menu(); $('menu').scrollTop = 0; } };
-$('levels').onclick = e => { if (e.target.dataset.l) { level = e.target.dataset.l; show(); } };
+$('levels').onclick = e => { if (e.target.dataset.l) { level = +e.target.dataset.l; try { localStorage.setItem('soccer-level', level); } catch {} show(); } };
 addEventListener('blur', () => { keys = {}; keys2 = {}; if (mode !== 'online') pause(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && mode !== 'online') pause(); if (!document.hidden && net && net.wake) net.wake(); });
 
@@ -1949,7 +2000,7 @@ function start(d) {
   const invite = /^#join-([a-z0-9]{5})$/i.exec(location.hash);
   if (invite) { mode = 'online'; $('friendCode').value = invite[1].toUpperCase(); note('Your friend invited you. Press Join to play!'); }
   else if (d?.level) {
-    ({ us, them, level, state, mode = 'classic', clock = 0, elapsed = 0, kicks = kicks, round = 0 } = d);
+    ({ us, them, level, state, mode = 'classic', clock = 0, elapsed = 0, kicks = kicks, round = 0 } = d); if (!LEVELS[level] || level < 1) level = 3;
     if (mode === 'online' || mode === 'hero') state = 'menu';
     if (state === 'playing' || state === 'paused') {
       if (!drill() && mode !== 'timed' && mode !== 'survival' && Math.max(us, them) >= goalsToWin()) state = 'over';
