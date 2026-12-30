@@ -1,6 +1,6 @@
 # Soccer pong
 
-A 3D soccer game that plays like Pong. Open `index.html` to play. First to 5 goals wins.
+A 3D soccer game that plays like Pong. Open `index.html` to play. Five modes: Classic, Timed match, Penalties, Survival and Targets.
 
 - **Computer:** arrow keys, WASD or the mouse to run around your box, Space to pause
 - **Phone:** drag a finger anywhere to run

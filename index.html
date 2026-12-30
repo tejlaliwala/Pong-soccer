@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Soccer pong</title>
-<meta name="claude:search" content="A 3D soccer game that plays like Pong. Run a red goalkeeper around the penalty box and charge at the bouncing ball to shoot it past the blue computer keeper. A gentle touch passes to one of two teammates, whose shot the player then aims at a target in the goal, and a fast run makes a hard shot. First to five goals wins. A sunny stadium with a striped pitch and a crowd, three difficulty levels, and keyboard, mouse or touch controls. Also like air hockey or table football.">
+<meta name="claude:search" content="A 3D soccer game that plays like Pong. Run a red goalkeeper around the penalty box and charge at the bouncing ball to shoot it past the blue computer keeper. A gentle touch passes to one of two teammates, whose shot the player then aims at a target in the goal, and a fast run makes a hard shot. A sunny stadium with a striped pitch and a crowd, five modes (classic, timed match, penalty shootout, survival and target practice), three difficulty levels, and keyboard, mouse or touch controls. Also like air hockey or table football.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;900&display=swap">
 <style>
@@ -17,6 +17,7 @@ header>*{pointer-events:auto}
 #board{display:flex;border-radius:10px;overflow:hidden;font-weight:700;line-height:44px;color:#fff}
 #board span{padding:0 12px}
 #board b{font-weight:900;font-size:24px;background:#fff;color:var(--ink);min-width:40px;text-align:center}
+#board b{padding:0 8px}#board [hidden]{display:none}
 #board b+b{border-left:2px solid #d5dbe6}
 .r{background:var(--red)}.b{background:var(--blue)}
 button{font:inherit;font-weight:700;min-height:44px;padding:8px 14px;border:0;border-radius:10px;background:#fff;color:var(--ink);cursor:pointer;touch-action:manipulation}
@@ -26,10 +27,20 @@ nav{display:flex;gap:8px}
 #shout{position:fixed;inset:20% 0 auto;text-align:center;font-weight:900;font-size:clamp(52px,14vw,130px);line-height:1;color:#fff;-webkit-text-stroke:.09em var(--ink);paint-order:stroke fill;pointer-events:none}
 #tip{position:fixed;left:50%;bottom:max(20px,5vh);transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);padding:10px 18px;border-radius:12px;background:var(--ink);color:#fff;font-weight:700;text-align:center;pointer-events:none}
 #tip:empty{display:none}
-#menu{position:fixed;left:50%;bottom:max(20px,7vh);transform:translateX(-50%);width:min(420px,100% - 32px);display:grid;gap:14px;padding:22px;border-radius:18px;background:#fff;text-align:center}
+#menu{position:fixed;left:50%;bottom:max(12px,3vh);transform:translateX(-50%);width:min(420px,100% - 32px);max-height:calc(100% - 84px);overflow-y:auto;display:grid;gap:12px;padding:20px;border-radius:18px;background:#fff;text-align:center}
 #menu[hidden]{display:none}
 h1{font-weight:900;font-size:clamp(32px,8vw,42px);line-height:1.05;margin:0}
 p{margin:0}
+#info{position:fixed;top:64px;left:12px;padding:4px 12px;border-radius:10px;background:var(--ink);color:#fff;font-weight:700;font-variant-numeric:tabular-nums;pointer-events:none}
+#info i{display:inline-block;width:13px;height:13px;margin-right:4px;border-radius:50%;border:2px solid #fff;vertical-align:-1px}
+#info i.y{background:#ffe14d;border-color:#ffe14d}#info i.n{background:#d92332;border-color:#d92332}
+#info div{display:flex;align-items:center;min-height:24px}#info div b{width:40px}
+#modes{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+#modes button{grid-column:span 2;background:#e6ebf4;padding:8px 2px;font-size:15px}
+#modes button:nth-child(-n+2){grid-column:span 3}
+#modes button[aria-pressed=true]{background:var(--blue);color:#fff}
+#modes[hidden],#quit[hidden]{display:none}
+#quit{background:#e6ebf4}
 #levels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 #levels button{background:#e6ebf4;padding:8px 4px}
 #levels button[aria-pressed=true]{background:var(--ink);color:#fff;opacity:1}
@@ -39,22 +50,29 @@ p{margin:0}
 <body>
 <canvas id="view" role="img" aria-label="3D soccer pitch"></canvas>
 <header>
-  <div id="board"><span class="r">You</span><b id="us">0</b><b id="them">0</b><span class="b">CPU</span></div>
+  <div id="board"><span class="r" id="name1">You</span><b id="us">0</b><b id="them">0</b><span class="b" id="name2">CPU</span></div>
   <nav><button id="sound">Mute</button><button id="pause">Pause</button></nav>
 </header>
+<div id="info"></div>
 <div id="shout" role="status"></div>
 <div id="tip"></div>
 <section id="menu">
   <h1 id="title">Soccer pong</h1>
-  <p id="text">Run around your box with the arrow keys, mouse or a finger. Touch the ball gently to pass to a teammate and aim their shot, or charge at it to shoot yourself. First to 5 goals wins.</p>
+  <div id="modes" role="group" aria-label="Game mode"><button data-m="classic">Classic</button><button data-m="timed">Timed match</button><button data-m="pens">Penalties</button><button data-m="survival">Survival</button><button data-m="targets">Targets</button></div>
+  <p id="text">Move with the arrow keys, mouse or a finger. Touch the ball gently to pass, or charge at it to shoot. First to 5 goals wins.</p>
   <div id="levels" role="group" aria-label="Difficulty"><button data-l="easy">Easy</button><button data-l="normal">Normal</button><button data-l="hard">Hard</button></div>
   <button id="go">Kick off</button>
+  <button id="quit" hidden>Main menu</button>
 </section>
 <script src="three.min.js"></script>
 <script>
 {
 // ---- Settings: easy things to change ----
-const GOALS_TO_WIN = 5;
+const GOALS_TO_WIN = 5;          // Classic
+const MATCH_TIME = 120;          // Timed match, in seconds
+const KICKS = 5;                 // Penalties: kicks each, before sudden death
+const LIVES = 3, FASTER = .008;  // Survival: goals you can let in, and how much the ball speeds up each second
+const TARGET_TIME = 60;          // Target practice, in seconds
 const RUN = 9.5;                 // how fast you run with the keys
 const DASH = 14;                 // the fastest you can run with a mouse or finger
 const PASS = 17;                 // touches softer than this go to a teammate, harder ones are shots
@@ -64,9 +82,10 @@ const GRAVITY = 16, BOUNCE = .74, TOP_SPEED = 38;
 const MY_POWER = 1.3;            // extra speed on your own shots
 const LEVELS = {                 // speed: sideways. power: charge at the ball. miss: how badly it can misjudge. shot: its teammates' kicks.
                                  // spread: how wide its teammates stand when you aim (wider leaves a bigger gap)
-  easy:   { speed: 1.7, power: 2, miss: 3,   shot: 10, spread: 4.6 },
-  normal: { speed: 2.5, power: 4, miss: 2.6, shot: 12, spread: 4.4 },
-  hard:   { speed: 4.2, power: 7, miss: 1.9, shot: 15, spread: 3.7 }
+                                 // pen: its penalty speed. guess: how often it dives the right way. board: how fast targets slide
+  easy:   { speed: 1.7, power: 2, miss: 3,   shot: 10, spread: 4.6, pen: 14, guess: .25, board: .9 },
+  normal: { speed: 2.5, power: 4, miss: 2.6, shot: 12, spread: 4.4, pen: 20, guess: .4, board: 1.7 },
+  hard:   { speed: 4.2, power: 7, miss: 1.9, shot: 15, spread: 3.7, pen: 23, guess: .55, board: 2.7 }
 };
 
 // ---- Rules: x is left/right, y is up, z is up/down the pitch. You defend z = +10. ----
@@ -84,6 +103,13 @@ const me = keeperAt(1), cpu = keeperAt(-1);
 const mates = [mateAt(1, -2.8), mateAt(1, 2.8), mateAt(-1, -2.8), mateAt(-1, 2.8)];
 let holder = null, owner = 0; // who has the ball at their feet, and which side touched it last
 let us = 0, them = 0, level = 'normal', state = 'menu'; // menu, playing, paused, over
+let mode = 'classic';         // classic, timed, pens, survival, targets
+let clock = 0, elapsed = 0, flight = 0, shotSide = 1, turns = 0, best = {};
+let kicks = { us: [], them: [] };
+const drill = () => mode === 'pens' || mode === 'targets'; // modes that are one kick at a time
+const boards = [{ w: 1.7, points: 10, z: -9.75 }, { w: 1.2, points: 20, z: -9.4 }, { w: .8, points: 30, z: -9.05 }]
+  .map((b, i) => ({ ...b, x: (i - 1) * 2, dir: i % 2 ? 1 : -1, down: 0 }));
+try { best = JSON.parse(localStorage.getItem('soccer-best')) || {}; } catch {}
 let timer = 0, after = null, inNet = 0, idle = 0, cheer = 0, muted = false;
 let touching = matchMedia('(pointer: coarse)').matches;
 let aimX = 0;                 // where on the goal line your teammate will shoot
@@ -113,6 +139,12 @@ function run(p, vx, vz, grip, dt) {
   if (d < BOX.front || d > BOX.back) { p.z = p.side * clamp(d, BOX.front, BOX.back); p.vz = 0; }
 }
 
+function holdBall(p, dt) {
+  p.vx = p.vz = 0; p.hold -= dt;
+  Object.assign(ball, { x: p.x + .4 * Math.sign(p.home), y: R, z: p.z - p.side * .62, vx: 0, vy: 0, vz: 0 });
+  if (p.hold <= 0) shoot(p);
+}
+
 // Teammates stay in their own half. They step across to meet a pass, then shoot.
 function moveMates(dt) {
   const v = Math.hypot(ball.vx, ball.vz);
@@ -120,10 +152,7 @@ function moveMates(dt) {
     const half = Math.sign(p.home);
     p.rest -= dt;
     if (p === holder) {
-      p.vx = p.vz = 0; p.hold -= dt;
-      Object.assign(ball, { x: p.x + .4 * half, y: R, z: p.z - p.side * .62, vx: 0, vy: 0, vz: 0 });
-      if (p.hold <= 0) shoot(p);
-      continue;
+      holdBall(p, dt); continue;
     }
     const d = ball.z * p.side, mine = owner === p.side;
     let tx = p.home, tz = p.side * 3, fast = p.side > 0 ? 5.5 : LEVELS[level].speed;
@@ -147,6 +176,7 @@ function shoot(p) {
   ball.vx = dx / d * v; ball.vz = dz / d * v; ball.vy = 1.5 + Math.random() * 2.5;
   holder = null; p.rest = 1; p.kick = 1; owner = p.side; thump(190, .6);
   if (p.side > 0) aimCpu();
+  if (drill()) drillShot(p);
 }
 
 function moveMe(dt) {
@@ -263,26 +293,120 @@ function moveBall(dt) {
   if (v > TOP_SPEED) { ball.vx *= TOP_SPEED / v; ball.vz *= TOP_SPEED / v; }
 }
 
+const say = text => { $('shout').textContent = text; };
+function finish() {
+  const key = mode + '-' + level;
+  if ((mode === 'survival' || mode === 'targets') && us > (best[key] || 0)) {
+    best[key] = us; record = true;
+    try { localStorage.setItem('soccer-best', JSON.stringify(best)); } catch {}
+  }
+  say(''); holder = null; timer = 0; state = 'over'; whistle(); show();
+}
+let record = false;
+
 function goal(mine) {
   if (mine) us++; else them++;
   inNet = mine ? -1 : 1;
-  cheer = 1.8; roar();
-  $('shout').textContent = 'GOAL!';
-  showScore();
-  const done = us >= GOALS_TO_WIN || them >= GOALS_TO_WIN;
-  after = () => {
-    $('shout').textContent = '';
-    if (done) { state = 'over'; whistle(); show(); } else serve(mine ? -1 : 1);
-  };
+  cheer = 1.8; roar(); say('GOAL!'); showScore();
+  const done = { classic: us >= GOALS_TO_WIN || them >= GOALS_TO_WIN, timed: clock <= 0 && us !== them, survival: them >= LIVES }[mode];
+  after = () => { if (done) finish(); else { say(''); serve(mine ? -1 : 1); } };
   timer = 1.7;
 }
 
-function step(dt) {
-  moveMe(dt); moveCpu(dt); moveMates(dt); if (!holder) moveBall(dt);
+// ---- Penalties and target practice: one kick at a time ----
+function nextKick() {
+  say(''); inNet = flight = 0;
+  Object.assign(ball, { y: R, vx: 0, vy: 0, vz: 0 });
+  mates.forEach(m => Object.assign(m, { x: Math.sign(m.home) * 4.7, z: m.side * 3, vx: 0, vz: 0, rest: 0 }));
+  if (mode === 'pens') {
+    shotSide = kicks.us.length <= kicks.them.length ? 1 : -1;
+    holder = shotSide > 0 ? mates[1] : mates[3];
+    holder.x = -.4; holder.z = 0;
+    holder.hold = shotSide > 0 ? 6 : 1.1 + Math.random() * 1.2;
+    Object.assign(me, { x: 0, z: 9.1, vx: 0, vz: 0 }); Object.assign(cpu, { x: 0, z: -9.1, vx: 0, vz: 0, dive: 0 });
+    aim = null; whistle();
+  } else {
+    shotSide = 1; turns++;
+    holder = mates[turns % 2];
+    holder.x = Math.sign(holder.home) * (.8 + Math.random() * 3); holder.z = 1.5 + Math.random() * 3;
+    holder.hold = Infinity;
+  }
+  if (shotSide > 0) setAim(aimX);
+}
+function drillShot(p) {
+  flight = 0;
+  let to = aimX, v = 24;
+  if (mode === 'targets') { v = MATE_SHOT; ball.vy = 1.5; }
+  else if (p.side > 0) {                            // blue guesses a side and dives
+    const right = Math.random() < LEVELS[level].guess;
+    cpu.dive = right ? aimX : (Math.abs(aimX) < .9 ? Math.sign(Math.random() - .5) : -Math.sign(aimX)) * 2.6;
+  } else {
+    to = Math.random() < .15 ? 0 : Math.sign(Math.random() - .5) * (1.7 + Math.random() * 1.4);
+    v = LEVELS[level].pen;
+  }
+  const dx = to - ball.x, dz = -p.side * L - ball.z, d = Math.hypot(dx, dz);
+  ball.vx = dx / d * v; ball.vz = dz / d * v;
+}
+function kickDone(text, scored) {
+  say(text); timer = mode === 'pens' ? 1.5 : .75;
+  if (scored || shotSide < 0) { cheer = 1.3; roar(); }
+  if (mode === 'targets') { after = nextKick; return; }
+  (shotSide > 0 ? kicks.us : kicks.them).push(scored);
+  if (scored) { if (shotSide > 0) us++; else them++; }
+  showScore();
+  const a = kicks.us.length, b = kicks.them.length;
+  const over = us > them + Math.max(0, KICKS - b) || them > us + Math.max(0, KICKS - a) || (a >= KICKS && a === b && us !== them);
+  after = over ? finish : nextKick;
+}
+function drillStep(dt) {
+  moveMe(dt);
+  if (mode === 'pens') {
+    me.z = clamp(me.z, 8.8, 9.3);                   // stay on your line
+    const d = holder || shotSide < 0 ? 0 : clamp((cpu.dive - cpu.x) * 14, -8, 8);
+    run(cpu, d, 0, 90, dt);
+  } else {
+    clock = Math.max(0, clock - dt);
+    for (const b of boards) {
+      b.x += b.dir * LEVELS[level].board * dt * (1 + b.points / 40);
+      const end = GOAL - .15 - b.w / 2;
+      if (Math.abs(b.x) > end) { b.x = Math.sign(b.x) * end; b.dir = -Math.sign(b.x); }
+      b.down = Math.max(0, b.down - dt);
+    }
+    if (clock <= 0 && (holder || timer > 0)) return finish();
+  }
+  if (holder) { holdBall(holder, dt); return; }
+  moveBall(dt);
+  if (!inNet && Math.abs(ball.z) > L + R) inNet = Math.sign(ball.z);
   if (timer > 0) {
     timer -= dt;
     if (timer <= 0) { const f = after; after = null; f(); }
     return;
+  }
+  flight += dt;
+  if (mode === 'targets') {
+    const b = boards.find(b => !b.down && Math.abs(ball.z - b.z) < .4 && Math.abs(ball.x - b.x) < b.w / 2 + R * .6 && ball.y < 2.2);
+    if (b) { us += b.points; b.down = 1.1; ball.vz *= -.25; ball.vx *= .4; thump(320, .5); showScore(); kickDone('+' + b.points, true); }
+    else if (inNet || flight > 1.2 || ball.vz > -.5) kickDone('MISS', false);
+    return;
+  }
+  touch(me); touch(cpu);
+  if (inNet) kickDone('GOAL!', true);
+  else if (flight > 2.5 || ball.vz * -shotSide < .5) kickDone(owner === shotSide ? 'MISSED!' : 'SAVED!', false);
+}
+
+function step(dt) {
+  if (drill()) return drillStep(dt);
+  moveMe(dt); moveCpu(dt); moveMates(dt);
+  if (!holder) moveBall(dt * pace());
+  if (timer > 0) {
+    timer -= dt;
+    if (timer <= 0) { const f = after; after = null; f(); }
+    return;
+  }
+  elapsed += dt;
+  if (mode === 'timed' && clock > 0) {
+    clock = Math.max(0, clock - dt);
+    if (!clock) { if (us !== them) return finish(); whistle(); }
   }
   if (holder) { idle = 0; return; }
   touch(me); touch(cpu); mates.forEach(touch);
@@ -291,31 +415,82 @@ function step(dt) {
   idle = Math.hypot(ball.vx, ball.vz) < 1 ? idle + dt : 0;
   if (idle > 3) serve(Math.random() < .5 ? 1 : -1);
 }
+// Survival: everything the ball does gets faster and faster.
+function pace() { return mode === 'survival' ? Math.min(2.2, 1 + elapsed * FASTER) : 1; }
 
 // ---- Screens ----
-function showScore() { $('us').textContent = us; $('them').textContent = them; }
+const time = s => Math.floor(Math.ceil(s) / 60) + ':' + String(Math.ceil(s) % 60).padStart(2, '0');
+const bestNow = () => best[mode + '-' + level] || 0;
+const ABOUT = {
+  classic: 'Move with the arrow keys, mouse or a finger. Touch the ball gently to pass, or charge at it to shoot. First to ' + GOALS_TO_WIN + ' goals wins.',
+  timed: 'Score the most goals in ' + MATCH_TIME / 60 + ' minutes. If it is a tie, the next goal wins.',
+  pens: KICKS + ' kicks each. Aim and shoot, then move your keeper to save blue\'s kick.',
+  survival: 'The ball gets faster and faster. Score all you can before you let in ' + LIVES + ' goals.',
+  targets: 'Hit the sliding boards for points. Small ones are worth more. You have ' + TARGET_TIME + ' seconds.'
+};
+function showScore() {
+  $('us').textContent = us; $('them').textContent = them;
+  $('name1').textContent = mode === 'targets' ? 'Points' : 'You'; $('them').hidden = $('name2').hidden = mode === 'targets';
+}
+let infoNow = null;
+function showInfo() {
+  const row = (name, list, n) => '<div><b>' + name + '</b>' + Array.from({ length: n }, (_, i) =>
+    '<i class="' + (list[i] === undefined ? '' : list[i] ? 'y' : 'n') + '"></i>').join('') + '</div>';
+  const left = LIVES - them, n = Math.max(KICKS, kicks.us.length, kicks.them.length);
+  const html = state === 'menu' ? '' : {
+    classic: 'First to ' + GOALS_TO_WIN,
+    timed: clock > 0 ? time(clock) : 'Next goal wins',
+    pens: row('You', kicks.us, n) + row('CPU', kicks.them, n),
+    survival: 'Ball speed ' + Math.round(pace() * 100) + '%, ' + left + (left === 1 ? ' life' : ' lives') + ' left',
+    targets: time(clock) + ', best ' + Math.max(us, bestNow())
+  }[mode];
+  if (html !== infoNow) { $('info').innerHTML = infoNow = html; $('info').hidden = !html; }
+}
 function show() {
-  showScore();
+  showScore(); showInfo();
+  const paused = state === 'paused';
   $('menu').hidden = state === 'playing';
   $('pause').disabled = state !== 'playing';
+  $('modes').hidden = paused; $('quit').hidden = !paused;
+  for (const b of $('modes').children) b.setAttribute('aria-pressed', b.dataset.m === mode);
   for (const b of $('levels').children) {
     b.setAttribute('aria-pressed', b.dataset.l === level);
-    b.disabled = state === 'paused';
+    b.disabled = paused;
   }
+  const extra = record ? ' New best!' : ' Your best is ' + bestNow() + '.';
+  const ended = mode === 'targets' ? ['Time\'s up', 'You got ' + us + ' points.' + extra]
+    : mode === 'survival' ? ['Game over', 'You scored ' + us + (us === 1 ? ' goal' : ' goals') + ' and lasted ' + time(elapsed) + '.' + extra]
+    : [us > them ? 'You win!' : 'CPU wins', 'Final score ' + us + ' to ' + them + '.'];
   const [a, b, c] = {
-    menu: ['Soccer pong', 'Run around your box with the arrow keys, mouse or a finger. Touch the ball gently to pass to a teammate and aim their shot, or charge at it to shoot yourself. First to ' + GOALS_TO_WIN + ' goals wins.', 'Kick off'],
+    menu: ['Soccer pong', ABOUT[mode], 'Kick off'],
     paused: ['Paused', 'Press Space or Resume to carry on.', 'Resume'],
-    over: [us > them ? 'You win!' : 'CPU wins', 'Final score ' + us + ' to ' + them + '.', 'Play again'],
+    over: [...ended, 'Play again'],
     playing: ['', '', '']
   }[state];
   $('title').textContent = a; $('text').textContent = b; $('go').textContent = c;
 }
+function newGame() {
+  us = them = elapsed = 0; aim = null; record = false; kicks = { us: [], them: [] };
+  clock = mode === 'timed' ? MATCH_TIME : mode === 'targets' ? TARGET_TIME : 0;
+  Object.assign(me, keeperAt(1)); Object.assign(cpu, keeperAt(-1));
+  mates.forEach(m => Object.assign(m, mateAt(m.side, m.home)));
+  timer = 0; after = null; aimX = 0;
+  if (drill()) nextKick(); else serve(Math.random() < .5 ? 1 : -1);
+}
 function go() {
-  if (state === 'menu' || state === 'over') { us = them = 0; aim = null; Object.assign(me, keeperAt(1)); Object.assign(cpu, keeperAt(-1));
-    mates.forEach(m => Object.assign(m, mateAt(m.side, m.home))); serve(Math.random() < .5 ? 1 : -1); }
-  state = 'playing'; keys = {}; wakeSound(); show();
+  wakeSound();
+  if (state === 'menu' || state === 'over') newGame();
+  state = 'playing'; keys = {}; show();
 }
 function pause() { if (state === 'playing') { state = 'paused'; show(); } }
+// Back to the menu, with everyone in their places
+function menu() {
+  us = them = 0; holder = null; timer = 0; after = null; inNet = 0; say('');
+  Object.assign(ball, { x: 0, y: R, z: 0, vx: 0, vy: 0, vz: 0 });
+  Object.assign(me, keeperAt(1)); Object.assign(cpu, keeperAt(-1));
+  mates.forEach(m => Object.assign(m, mateAt(m.side, m.home)));
+  state = 'menu'; show();
+}
 
 // ---- Sound, made in code so there are no files to load ----
 let ac = null;
@@ -594,6 +769,19 @@ if (renderer) {
   add(new THREE.SphereGeometry(.13, 14, 10), gold, 0, .75, -L, ring, false);
   scene.add(guide);
 
+  // Boards for target practice
+  const signs = boards.map((b, i) => {
+    const face = paint(256, 340, c => {
+      c.fillStyle = ['#1f5fd0', '#d92332', '#ffd23f'][i]; c.fillRect(0, 0, 256, 340);
+      c.strokeStyle = '#fff'; c.lineWidth = 18; c.strokeRect(9, 9, 238, 322);
+      c.fillStyle = i === 2 ? '#14213d' : '#fff'; c.textAlign = 'center';
+      c.save(); c.translate(128, 215); c.scale(Math.min(1, 1.35 / b.w), 1); c.font = '900 130px Rubik, Arial, sans-serif'; c.fillText(b.points, 0, 0); c.restore();
+    });
+    const g = new THREE.Group(); scene.add(g);
+    add(box(b.w, 1.9, .1), new THREE.MeshLambertMaterial({ map: face }), 0, .97, 0, g);
+    return g;
+  });
+
   // A fading trail behind hard shots
   const trail = Array.from({ length: 9 }, (_, i) => {
     const o = add(new THREE.SphereGeometry(R * (.9 - i * .07), 14, 10), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, depthWrite: false }), 0, -5, 0, scene, false);
@@ -624,7 +812,7 @@ if (renderer) {
     k.turn += (look + (clamp(run, -1.2, 1.2) - look) * sprint - k.turn) * ease;
     const twist = k.keeper ? (look - k.turn) * .75 : 0;           // a keeper's chest stays towards the ball
     p.kick = Math.max(0, p.kick - dt * 3.2);
-    const breath = Math.sin(time * 2.2 + p.x) * .012, a = k.amp, crouch = wide * .38;
+    const breath = Math.sin(seconds * 2.2 + p.x) * .012, a = k.amp, crouch = wide * .38;
     k.g.position.set(p.x, 0, p.z);
     k.g.rotation.set(-clamp(front * .014, -.12, .16), (p.side < 0 ? Math.PI : 0) + k.turn, -k.side * .16);
     let low = 0;
@@ -636,6 +824,9 @@ if (renderer) {
       thigh.rotation.z = s * (.05 + wide * (.2 + a * .22 * Math.sin(t)));
       if (s < 0) low = Math.cos(up) * .47 + Math.cos(up - bend) * .5;
     });
+    if (mode === 'pens' && k.keeper && !holder && flight < 1.2 && state === 'playing') { // full stretch dive
+      k.g.rotation.z = -k.side * 1.05; k.g.position.y = Math.abs(k.side) * .25;
+    }
     k.body.position.y = clamp(low - .97, -.14, 0) * (.4 + wide * .6) + Math.abs(Math.sin(k.run)) * a * .035;
     k.chest.rotation.set(-.05 - wide * .16 - a * .08, Math.sin(k.run) * a * .16 + twist, 0); k.chest.scale.setScalar(1 + breath * .5);
     k.head.rotation.x = .04 + wide * .14;
@@ -682,14 +873,21 @@ if (renderer) {
   });
 
   const axis = new THREE.Vector3();
-  let last = performance.now(), left = 0, time = 0;
+  let last = performance.now(), left = 0, seconds = 0;
   function frame(now) {
     const dt = Math.min((now - last) / 1000, .1); last = now;
     const live = state === 'playing';
     if (live) { left += dt; while (left >= 1 / 120 && state === 'playing') { step(1 / 120); left -= 1 / 120; } }
     if (state !== 'paused') {
-      time += dt; cheer = Math.max(0, cheer - dt);
+      seconds += dt; cheer = Math.max(0, cheer - dt);
       pose(red, me, dt); pose(blue, cpu, dt); team.forEach((k, i) => pose(k, mates[i], dt));
+      const targets = mode === 'targets' && state !== 'menu';
+      blue.g.visible = !targets; team.forEach((k, i) => { k.g.visible = !targets || i < 2; });
+      signs.forEach((g, i) => {
+        const b = boards[i]; g.visible = targets;
+        g.position.set(b.x, 0, b.z);
+        g.rotation.x = b.down ? -Math.min(1, (1.1 - b.down) * 6, b.down * 5) * 1.5 : 0; // knocked flat, then back up
+      });
       orb.position.set(ball.x, ball.y, ball.z);
       const v = Math.hypot(ball.vx, ball.vz);
       if (v > .05 && live) orb.rotateOnWorldAxis(axis.set(ball.vz / v, 0, -ball.vx / v), v * dt / R * .6);
@@ -705,9 +903,11 @@ if (renderer) {
         ring.position.x = aimX;
         dots.forEach((o, i) => { const t = (i + 1.2) / 15; o.position.x = ball.x + (aimX - ball.x) * t; o.position.z = ball.z + (-L - ball.z) * t; });
       }
-      groups.forEach((g, i) => { g.position.y = cheer && !calm.matches ? Math.abs(Math.sin(time * 9 + i)) * .45 * Math.min(1, cheer) : 0; });
+      groups.forEach((g, i) => { g.position.y = cheer && !calm.matches ? Math.abs(Math.sin(seconds * 9 + i)) * .45 * Math.min(1, cheer) : 0; });
     }
-    const tip = aiming() ? (touching ? 'Drag to aim, let go to shoot' : 'Aim with the mouse or left and right. Click or Space to shoot') : '';
+    const tip = aiming() ? (touching ? 'Drag to aim, let go to shoot' : 'Aim with the mouse or left and right. Click or Space to shoot')
+      : mode === 'pens' && shotSide < 0 && state === 'playing' ? 'Move to save the kick!' : '';
+    showInfo();
     if ($('tip').textContent !== tip) $('tip').textContent = tip;
     renderer.render(scene, camera);
     requestAnimationFrame(frame);
@@ -732,19 +932,21 @@ addEventListener('keyup', e => { if (KEYS[e.code]) keys[KEYS[e.code]] = false; }
 $('go').onclick = e => { go(); e.currentTarget.blur(); };
 $('pause').onclick = e => { pause(); e.currentTarget.blur(); };
 $('sound').onclick = e => { muted = !muted; e.currentTarget.textContent = muted ? 'Unmute' : 'Mute'; e.currentTarget.blur(); };
+$('quit').onclick = menu;
+$('modes').onclick = e => { if (e.target.dataset.m) { mode = e.target.dataset.m; menu(); } };
 $('levels').onclick = e => { if (e.target.dataset.l) { level = e.target.dataset.l; show(); } };
 addEventListener('blur', () => { keys = {}; pause(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
 // On claude.ai, a match in progress survives a page update. Elsewhere this does nothing.
 const hot = window.claude?.hot;
-hot?.snapshot(() => ({ us, them, level, state }));
+hot?.snapshot(() => ({ us, them, level, state, mode, clock, elapsed, kicks }));
 function start(d) {
   if (d?.level) {
-    ({ us, them, level, state } = d);
+    ({ us, them, level, state, mode = 'classic', clock = 0, elapsed = 0, kicks = kicks } = d);
     if (state === 'playing' || state === 'paused') {
-      if (us >= GOALS_TO_WIN || them >= GOALS_TO_WIN) state = 'over';
-      else { state = 'paused'; serve(1); }
+      if (mode === 'classic' && (us >= GOALS_TO_WIN || them >= GOALS_TO_WIN)) state = 'over';
+      else { state = 'paused'; if (drill()) nextKick(); else serve(1); }
     }
   }
   show();
