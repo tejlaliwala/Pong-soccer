@@ -1445,10 +1445,12 @@ function build() {
     add(box(W * 2 + 4 + r * 2.1, h, 1.05), stone, 0, h / 2, -back, scene, false);
     for (let x = -W - 1.5 - r; x <= W + 1.5 + r; x += .66) seats.push([x, h, -back, 0]);
   }
-  // The fans are photographs of 3D people: 8 people, 12 poses, 3 angles. The graphics chip picks the right one for each seat.
+  // The fans are photographs of 3D people: 8 people, 40 poses, 3 angles.
+  // The poses follow on from each other, and the graphics chip blends from one to the next, so that nothing jumps.
+  // Poses: 0-3 standing, 4-13 arms going up, 14-25 cheering, 26-28 hands coming up, 29-32 clapping, 33-39 gutted
   const fanTime = { value: 0 }, redMood = { value: 0 }, blueMood = { value: 0 }, wave = { value: -1 }; // mood: 1 is wild, -1 is gutted
   const pick = a => a[Math.floor(Math.random() * a.length)], hex = c => new THREE.Color(c);
-  const crowd = seats.filter(() => Math.random() < .95).sort(() => Math.random() - .5), fanGeo = new THREE.InstancedBufferGeometry();
+  const crowd = seats.filter(() => Math.random() < .95).map(p => [...p, Math.random() < .5 ? 0 : 1]).sort((a, b) => a[4] - b[4] || a[1] - b[1]), fanGeo = new THREE.InstancedBufferGeometry();
   {
     const plane = new THREE.PlaneGeometry(1, 1).translate(0, .5, 0), at = { seat: [], who: [], tint: [] };
     fanGeo.index = plane.index; fanGeo.setAttribute('position', plane.attributes.position); fanGeo.setAttribute('uv', plane.attributes.uv);
@@ -1465,35 +1467,50 @@ function build() {
   const fans = new THREE.Mesh(fanGeo, new THREE.ShaderMaterial({
     uniforms: { uTime: fanTime, uRed: redMood, uBlue: blueMood, uWave: wave, uFans: { value: null }, uMask: { value: null } }, alphaToCoverage: true,
     vertexShader: `
-      attribute vec4 seat, who; attribute vec3 tint; varying vec2 vAt; varying vec3 vTint; varying float vShade;
+      attribute vec4 seat, who; attribute vec3 tint; varying vec2 vA, vB; varying vec3 vTint; varying vec3 vLook;
       uniform float uTime, uRed, uBlue, uWave;
+      // How far into an action (0 to 1): from standing, through its steps, into its loop. Gives two poses and how much of each
+      vec3 path(float s, float rest, float first, float steps, float loop) {
+        if (s <= 0.) return vec3(floor(rest), floor(rest) + 1., fract(rest));
+        if (s >= 1.) return vec3(floor(loop), floor(loop) + 1., fract(loop));
+        float t = s * (steps + 1.), i = floor(t);
+        return vec3(i < .5 ? floor(rest + .5) : first + i - 1., i > steps - .5 ? floor(loop + .5) : first + i, t - i);
+      }
+      vec2 cell(float pose, float view, vec2 at) {
+        float n = floor(who.x + .5) * 120. + pose * 3. + view;
+        return vec2((mod(n, 40.) + at.x) / 40., 1. - (floor(n / 40.) + 1. - at.y) / 24.);
+      }
       void main() {
-        float seed = who.y, team = who.z, mood = team > .5 ? uRed : team < -.5 ? uBlue : max(uRed, uBlue) * .6;
+        float seed = who.y, team = who.z, late = fract(seed * 7.13);                                      // everyone reacts at their own speed
+        float mood = team > .5 ? uRed : team < -.5 ? uBlue : max(uRed, uBlue) * step(late, .5);
         float along = seat.z < -17. ? .5 + seat.x / 80. : seat.x < 0. ? .35 - (seat.z + 17.) / 95. : .65 + (seat.z + 17.) / 95.;
-        float ola = uWave < 0. ? 0. : exp(-pow((along - uWave) * 16., 2.));
-        float up = clamp(max(mood * (.75 + .5 * fract(seed * 7.)), ola), 0., 1.), beat = uTime * (6. + 3. * fract(seed * 3.)) + seed * 40.;
-        float turnOf = fract(seed * 13. + floor(uTime / 5. + seed * 5.) * .37), pose;
-        if (up > .45) pose = 6. + mod(floor(beat), 4.);                                                  // arms up
-        else if (mood < -.4) pose = fract(seed * 17.) < .55 ? 10. : 11.;                                 // gutted
-        else if (up > .12 || turnOf > .66) pose = 3. + abs(mod(floor(beat * 1.6), 4.) - 2.);             // clapping
-        else pose = turnOf < .34 ? 0. : turnOf < .5 ? 1. : 2.;
+        float ola = uWave < 0. ? 0. : exp(-pow((along - uWave) * 14., 2.)); ola = smoothstep(.1, .9, ola);
+        float rise = max(smoothstep(.15 + .3 * late, .6 + .35 * late, mood), ola), sad = smoothstep(.12 + .25 * late, .45 + .3 * late, -mood);
+        float turn = uTime / (5. + 3. * fract(seed * 5.)) + seed * 9., part = fract(turn);                // now and then somebody claps
+        float clap = step(.62, fract(sin(floor(turn) * 12.9 + seed * 78.) * 4375.)) * smoothstep(0., .1, part) * (1. - smoothstep(.9, 1., part)) * (1. - smoothstep(0., .15, abs(mood)));
+        float beat = uTime * (.95 + .45 * fract(seed * 3.)) + seed * 40., there = abs(fract(beat) * 2. - 1.);
+        float rest = 1.5 - 1.499 * cos(uTime * (.45 + .4 * fract(seed * 11.)) + seed * 50.);
+        vec3 pose = rise > 0. ? path(rise, rest, 4., 10., 14. + there * 10.999) : sad > 0. ? path(sad, rest, 33., 7., 38.999)
+          : path(clap, rest, 26., 3., 29. + abs(fract(uTime * (1.9 + fract(seed * 19.)) + seed * 9.) * 2. - 1.) * 2.999);
         vec3 to = cameraPosition - seat.xyz; float a = atan(to.x, to.z) - seat.w; a = mod(a + 3.14159, 6.28318) - 3.14159;
         float view = abs(a) < .3 ? 0. : abs(a) < .92 ? 1. : 2., flip = a > 0. ? -1. : 1.;
-        float cell = floor(who.x + .5) * 36. + pose * 3. + view;
-        vec2 inCell = vec2(.5 + (uv.x - .5) * flip, uv.y) * .985 + .0075;
-        vAt = vec2((mod(cell, 21.) + inCell.x) / 21., 1. - (floor(cell / 21.) + 1. - inCell.y) / 14.);
-        vTint = tint; vShade = .82 + .3 * fract(seed * 29.);
+        vec2 size = rise > 0. || sad > 0. ? vec2(1.) : vec2(.86, .82), at = vec2(position.x * size.x, position.y * size.y); // arms down: skip the empty part of the picture
+        vec2 inCell = vec2(.5 + at.x * flip, at.y) * .985 + .0075;
+        vA = cell(pose.x, view, inCell); vB = cell(pose.y, view, inCell);
+        vTint = tint; vLook = vec3(pose.z, .82 + .3 * fract(seed * 29.), at.y);
         vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), tall = normalize(vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]) + vec3(0., .6, 0.));
-        vec3 p = seat.xyz + (right * position.x * 1.48 + tall * position.y * 2.22) * who.w * 1.04;
-        p += right * sin(uTime * 1.3 + seed * 30.) * .035 * position.y;
-        p.y += max(mood, 0.) * abs(sin(beat * .7)) * .22 * step(.45, up);                                // jumping
+        vec3 p = seat.xyz + (right * at.x * 1.48 + tall * at.y * 2.22) * who.w * 1.04;
+        p += right * (sin(uTime * (.8 + .6 * fract(seed * 17.)) + seed * 30.) * .03 + rise * sin(beat * 3.14159) * .05) * at.y;
+        p.y += rise * rise * step(.4, fract(seed * 23.)) * max(cos(beat * 6.28318), 0.) * .2;              // jumping, highest when the arms are
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
       }`,
     fragmentShader: `
-      uniform sampler2D uFans, uMask; varying vec2 vAt; varying vec3 vTint; varying float vShade;
+      uniform sampler2D uFans, uMask; varying vec2 vA, vB; varying vec3 vTint; varying vec3 vLook;
       void main() {
-        vec4 c = texture2D(uFans, vAt); if (c.a < .3) discard;
-        gl_FragColor = vec4(c.rgb * mix(vec3(1.), vTint, texture2D(uMask, vAt).g) * vShade, c.a);
+        vec2 ka = texture2D(uMask, vA).rg, kb = texture2D(uMask, vB).rg; float wa = ka.g * (1. - vLook.x), wb = kb.g * vLook.x, c = wa + wb; if (c < .3) discard;
+        vec4 a = texture2D(uFans, vA), b = texture2D(uFans, vB); float dye = (ka.r * wa + kb.r * wb) / c;
+        vec3 col = (a.rgb * wa + b.rgb * wb) / c * mix(vec3(1.), vTint, dye) * vLook.y * mix(.55, 1., smoothstep(.02, .42, vLook.z)); // darker down by the seats
+        gl_FragColor = vec4(col, c);
         #include <encodings_fragment>
       }`
   }));
@@ -1506,11 +1523,11 @@ function build() {
       cloth.onBeforeCompile = sh => {
         sh.uniforms.uTime = fanTime;
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;')
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.z += sin(position.x * 4. - uTime * 7.) * .16 * position.x; transformed.y += sin(position.x * 3. - uTime * 5.) * .05 * position.x;');
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.z += (sin(position.x * 4. - uTime * 6. + position.y) * .14 + sin(position.x * 7.3 - uTime * 9.1 - position.y * 2.) * .05) * position.x; transformed.y += (sin(position.x * 3. - uTime * 5.) * .05 - .05 * position.x) * position.x;');
       };
       add(new THREE.CylinderGeometry(.025, .025, 2.4, 6), mat('#e8e8e8'), 0, 1.2, 0, g, false);
-      add(new THREE.PlaneGeometry(1.5, .95, 12, 1).translate(.75, 0, 0), cloth, 0, 1.9, 0, g, false);
-      g.position.set(f.x, f.y, f.z); scene.add(g); return { g, i, team: f.color === '#d92332' ? 1 : -1 };
+      add(new THREE.PlaneGeometry(1.5, .95, 20, 4).translate(.75, 0, 0), cloth, 0, 1.9, 0, g, false);
+      g.position.set(f.x, f.y, f.z); scene.add(g); return { g, at: i * 2, team: f.color === '#d92332' ? 1 : -1 };
     });
   let nextWave = 14;
   function moveFans(dt) {
@@ -1519,11 +1536,11 @@ function build() {
     const own = guest() ? -1 : 1;
     for (const [m, side] of [[redMood, own], [blueMood, -own]]) {
       const want = party ? (party === side ? 1 : -.85) : state === 'playing' && Math.sign(-first.vz) === side ? shot : 0;
-      m.value += (want * (still || .4) - m.value) * (1 - Math.exp(-dt * 6));
+      const goal = want * (still || .4); m.value += (goal - m.value) * (1 - Math.exp(-dt * (Math.abs(goal) > Math.abs(m.value) ? 5 : 1.8)));
     }
     nextWave -= dt;
     if (nextWave < 0 && still) { wave.value = wave.value < 0 ? 0 : wave.value + dt / 5; if (wave.value > 1.1) { wave.value = -1; nextWave = 25; } }
-    flags.forEach(({ g, i, team }) => { const m = Math.max(0, team > 0 ? redMood.value : blueMood.value); g.rotation.z = Math.sin(fanTime.value * (1.6 + m * 3) + i * 2) * (.18 + m * .3); });
+    flags.forEach(f => { const m = Math.max(0, f.team > 0 ? redMood.value : blueMood.value); f.at += dt * still * (1.6 + m * 3); f.g.rotation.z = Math.sin(f.at) * (.18 + m * .3); });
   }
 
   // ---- Players: real body shapes (people.js) moved by a skeleton ----
@@ -1642,7 +1659,19 @@ function build() {
     ice.visible = false; scene.add(k.g); return k;
   });
   const taper = (a, b, h) => new THREE.CylinderGeometry(a, b, h, 18);
-  { const f = fans.material.uniforms; f.uFans.value = texture('fans'); f.uMask.value = texture('mask', false); }
+  // The crowd pictures: one with the colours, and one with what to dye (red) and the outline (green). Smaller on phones, to save memory
+  const sheet = (color, draw) => {
+    const c = document.createElement('canvas'), t = new THREE.Texture(c), k = touching ? 2 / 3 : 1; t.anisotropy = 4;
+    if (color) t.encoding = THREE.sRGBEncoding; else if (renderer.capabilities.isWebGL2) t.format = THREE.RGFormat;
+    const fill = () => { const w = c.width = pics.fans.width * k, h = c.height = pics.fans.height * k; draw(c.getContext('2d', { alpha: false }), w, h); t.needsUpdate = true; };
+    t.onUpdate = () => { c.width = c.height = 1; };                                  // the graphics chip has it now
+    loaded.then(fill); renderer.domElement.addEventListener('webglcontextrestored', fill); return t;
+  };
+  fans.material.uniforms.uFans.value = sheet(true, (d, w, h) => d.drawImage(pics.fans, 0, 0, w, h));
+  fans.material.uniforms.uMask.value = sheet(false, (d, w, h) => {
+    const one = (from, color) => { const q = document.createElement('canvas'); q.width = w; q.height = h; const x = q.getContext('2d', { alpha: false }); x.drawImage(from, 0, 0, w, h); x.globalCompositeOperation = 'multiply'; x.fillStyle = color; x.fillRect(0, 0, w, h); d.drawImage(q, 0, 0); q.width = q.height = 1; };
+    d.globalCompositeOperation = 'lighter'; one(pics.mask, '#f00'); one(pics.cut, '#0f0');
+  });
 
   // Ball: dark patches at the 12 corners of an icosahedron
   const f = (1 + Math.sqrt(5)) / 2, n = Math.hypot(1, f), corners = [];
