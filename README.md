@@ -11,7 +11,7 @@ To change the winning score, ball speed or difficulty, edit the settings at the 
 
 Uses [three.js](https://threejs.org) r149 (MIT licence, see `three-LICENSE.txt`).
 
-Online games connect the two browsers directly with [PeerJS](https://peerjs.com) 1.5.4 (MIT licence, see `peerjs-LICENSE.txt`). Its free public service introduces the players to each other.
+Online games connect the two browsers directly with [PeerJS](https://peerjs.com) 1.5.4 (MIT licence, see `peerjs-LICENSE.txt`). Its free public service introduces the players to each other. When a direct link is not possible, moves go through a free public MQTT service instead (EMQX or HiveMQ).
 
 ## Credits
 

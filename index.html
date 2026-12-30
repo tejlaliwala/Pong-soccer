@@ -373,6 +373,8 @@ const say = text => { $('shout').textContent = text; $('shout').className = text
 // The player who creates the game runs the match. The friend sends their moves and gets the match back,
 // turned around so that both players see themselves in red's place, at the near end.
 const LINK = {};                 // PeerJS settings: empty means its free public service, used only to introduce the two players
+// If two networks refuse a direct link (common on mobile data), moves travel through one of these free public message services
+const RELAYS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
 let net = null;                  // { peer, conn, role: 'host' or 'guest', code, heard, ... } while online
 const guest = () => net !== null && net.role === 'guest' && net.open;
 const heardLately = () => !net.open || performance.now() - net.heard < 2000;
@@ -401,7 +403,7 @@ function guestStep(dt) {
 }
 const pack = o => [o.x, o.z, o.vx, o.vz].map(v => Math.round(v * 100) / 100);
 function sendNet(now) {
-  if (!net || !net.open || now - net.sent < 30) return;
+  if (!net || !net.open || now - net.sent < (net.relayed ? 60 : 30)) return;
   net.sent = now; net.seq++;
   const m = net.role === 'guest' ? { n: net.seq, me: pack(me), aim: aimX, shots: net.shots, again: net.again }
     : { n: net.seq, men: [me, ...mates].map(pack), ball: [...pack(first), ball.y, ball.vy], kick: [me, cpu, ...mates].map(p => p.kick), hold: mates.indexOf(holder),
@@ -445,45 +447,106 @@ function loadScript(src) {
 }
 function endNet(text = '') {
   const old = net; net = null; leaving = false;
-  if (old) { clearTimeout(old.wait); if (old.peer) old.peer.destroy(); }
+  if (old) {
+    clearTimeout(old.wait); clearTimeout(old.swap); clearInterval(old.knock);
+    if (old.open && old.relayed) old.conn.close();
+    old.relays.forEach(r => r.close()); if (old.peer) old.peer.destroy();
+  }
   if (mode === 'online') { menu(); note(text); }
+}
+// A tiny client for MQTT, the language of the message services: join one channel, send to another
+function relay(url, listen, hear, ready) {
+  let ws = null, beat = 0, again = 0, dead = false, up = false;
+  const text = t => { const b = new TextEncoder().encode(t); return [b.length >> 8, b.length & 255, ...b]; };
+  const packet = (type, body) => { const size = []; let n = body.length; do { size.push(n % 128 | (n > 127 ? 128 : 0)); n = Math.floor(n / 128); } while (n); return new Uint8Array([type, ...size, ...body]); };
+  const open = () => {
+    clearTimeout(again); up = false; let had = new Uint8Array(0);
+    const me = ws = new WebSocket(url, 'mqtt'); me.binaryType = 'arraybuffer';
+    me.onopen = () => me.send(packet(16, [...text('MQTT'), 4, 2, 0, 40, ...text('sp' + newCode() + newCode() + newCode())]));
+    me.onmessage = e => {
+      if (me !== ws || !(e.data instanceof ArrayBuffer)) return;
+      const add = new Uint8Array(e.data), all = new Uint8Array(had.length + add.length); all.set(had); all.set(add, had.length); had = all;
+      while (had.length > 1) {
+        let n = 0, k = 1, more = true;
+        while (more && k < 5) { if (k >= had.length) return; n += (had[k] & 127) * 128 ** (k - 1); more = had[k++] > 127; }
+        if (n > 20000) return me.close();
+        if (had.length < k + n) return;
+        const type = had[0] >> 4, body = had.slice(k, k + n); had = had.slice(k + n);
+        if (type === 2) { if (body[1]) return me.close(); me.send(packet(130, [0, 1, ...text(listen), 0])); }
+        if (type === 9) { up = true; ready(); }
+        if (type === 3) { let m = null; try { m = JSON.parse(new TextDecoder().decode(body.slice(2 + body[0] * 256 + body[1]))); } catch {} if (m && typeof m === 'object') hear(m); }
+      }
+    };
+    me.onclose = () => { if (me !== ws) return; up = false; clearTimeout(again); if (!dead) again = setTimeout(open, 2000); };
+  };
+  beat = setInterval(() => { if (up && ws.readyState === 1) ws.send(new Uint8Array([192, 0])); }, 20000);
+  open();
+  return {
+    send(to, m) { if (up && ws.readyState === 1 && ws.bufferedAmount < 20000) ws.send(packet(48, [...text(to), ...new TextEncoder().encode(JSON.stringify(m))])); },
+    isUp: () => up && ws.readyState === 1,
+    renew() { const old = ws; ws = null; old.close(); open(); },
+    close() { dead = true; clearInterval(beat); clearTimeout(again); setTimeout(() => ws.close(), 300); } // time for a goodbye to leave
+  };
 }
 async function goOnline(role, code) {
   endNet(); wakeSound();
-  const mine = net = { role, code, open: false, conn: null, peer: null, heard: 0, sent: 0, seq: 0, last: 0, shots: 0, used: 0, again: 0, noises: [], noise: 0, friend: null, game: null };
-  const live = () => net === mine;
-  note(role === 'host' ? 'Setting up your game...' : 'Joining ' + code + '...'); show();
-  try { await loadPeer(); } catch { if (live()) endNet('Could not load the online part of the game. Check your connection and try again.'); return; }
-  if (!live()) return;
-  const name = c => 'soccer-pong-1-' + c;
-  const peer = mine.peer = role === 'host' ? new Peer(name(code), LINK) : new Peer(LINK);
-  peer.on('error', e => {
-    if (!live()) return;
-    if (e.type === 'unavailable-id') return goOnline('host', newCode());
-    if (mine.open || (role === 'host' && mine.ready)) return; // a match no longer needs the service, and a waiting host reconnects below
-    endNet({ 'peer-unavailable': 'No game found with that code. Check it, and ask your friend to keep their page open.',
-      'browser-incompatible': 'This browser cannot play online. Try another one.' }[e.type] || 'Could not reach the online service. Try again in a minute.');
-  });
-  peer.on('disconnected', () => { if (live() && role === 'host' && !mine.open && !peer.destroyed) setTimeout(() => { if (live() && !mine.open && !peer.destroyed && peer.disconnected) peer.reconnect(); }, 1500); }); // such as after switching apps to send the link
-  const wire = conn => {
-    mine.conn = conn;
-    conn.on('data', m => { if (live()) hearNet(m); });
-    conn.on('close', () => { if (live()) endNet('Your friend left the game.'); });
-    conn.on('open', () => {
-      if (!live()) return;
-      clearTimeout(mine.wait); mine.open = true; mine.heard = performance.now(); note('');
-      $('friendCode').value = '';
-      newGame(); state = 'playing'; keys = {}; show();
-      if (role === 'guest') { timer = 0; after = null; say(''); }
-    });
+  const mine = net = { role, code, open: false, conn: null, peer: null, relays: [], relayed: false, heard: 0, sent: 0, seq: 0, last: 0, shots: 0, used: 0, again: 0, noises: [], noise: 0, friend: null, game: null };
+  const live = () => net === mine, host = role === 'host', name = 'soccer-pong-1-' + code, id = newCode() + newCode();
+  note(host ? 'Setting up your game...' : 'Joining ' + code + '...'); show();
+  const begin = conn => {                          // the two players are linked
+    clearTimeout(mine.wait); clearTimeout(mine.swap); clearInterval(mine.knock);
+    const old = mine.conn; mine.conn = conn; mine.relayed = !!conn.relayed; mine.open = true; mine.heard = performance.now(); mine.last = 0;
+    if (old && old !== conn) old.close();
+    mine.relays.forEach(r => { if (r !== conn.via) r.close(); }); mine.relays = conn.via ? [conn.via] : [];
+    note(''); $('friendCode').value = ''; newGame(); state = 'playing'; keys = {}; show();
+    if (!host) { timer = 0; after = null; say(''); }
   };
-  if (role === 'host') {
-    peer.on('open', () => { if (live() && !mine.open) { mine.ready = true; $('code').textContent = code; note('Waiting for your friend. Keep this page open.'); show(); } });
-    peer.on('connection', conn => { if (!live() || mine.conn) return conn.on('open', () => conn.close()); wire(conn); });
-  } else {
-    peer.on('open', () => { if (live()) wire(peer.connect(name(code), { serialization: 'json', reliable: false })); });
-    mine.wait = setTimeout(() => { if (live() && !mine.open) endNet('Could not connect. One of your networks may block direct games. Try another Wi-Fi or mobile data.'); }, 20000);
-  }
+  const canStart = () => live() && (!mine.open || mine.last === 0); // also when a first link opened but never carried anything
+  const waiting = () => { if (live() && !mine.open && !mine.ready) { mine.ready = true; $('code').textContent = code; note('Waiting for your friend. Keep this page open.'); show(); } };
+  // Through a message service. i says which friend a message is from or for, so that nobody else can join in.
+  const through = (r, to, i) => ({ relayed: true, via: r, id: i, send: m => r.send(to, { i, m }), close: () => { r.send(to, { i, bye: 1 }); } });
+  const startRelays = () => {
+    if (mine.relays.length) return;
+    mine.relays = RELAYS.map(url => {
+      const to = name + (host ? '/friend' : '/host');
+      const r = relay(url, name + (host ? '/host' : '/friend'), m => {
+        if (!live()) return;
+        const c = mine.conn, same = mine.open && c.via === r && c.id === m.i;
+        if (host && m.hi === 1 && typeof m.i === 'string') { if (canStart() && !same) begin(through(r, to, m.i)); if (mine.conn && mine.conn.via === r && mine.conn.id === m.i) r.send(to, { i: m.i, ok: 1 }); }
+        else if (!host && m.ok === 1 && m.i === id) { if (!mine.open) begin(through(r, to, id)); }
+        else if (same && m.bye) endNet('Your friend left the game.');
+        else if (same && m.m) hearNet(m.m);
+      }, () => { mine.reached = true; if (host) waiting(); });
+      return r;
+    });
+    if (!host) {                                   // knock until the friend's page answers
+      note('Looking for game ' + code + '. Ask your friend to keep the game on their screen.');
+      mine.knock = setInterval(() => mine.relays.forEach(r => r.send(name + '/host', { i: id, hi: 1 })), 700);
+      mine.wait = setTimeout(() => {
+        if (live() && !mine.open) endNet(mine.reached ? 'No answer from game ' + code + '. Check the code, and ask your friend to have the game open on their screen.' : 'This network blocks online games. Try another Wi-Fi or mobile data.');
+      }, 40000);
+    }
+  };
+  const swap = () => { if (!live() || mine.open || mine.relays.length) return; clearTimeout(mine.swap); if (mine.peer) mine.peer.destroy(); startRelays(); };
+  if (host) startRelays(); else mine.swap = setTimeout(swap, 6000);
+  mine.wake = () => { if (live() && host && !mine.open) { mine.relays.forEach(r => r.renew()); const p = mine.peer; if (p && !p.destroyed && p.disconnected) p.reconnect(); } };
+  try { await loadPeer(); } catch { if (live() && !host) swap(); return; }
+  if (!live() || mine.open || (!host && mine.relays.length)) return;
+  // Straight from one browser to the other, which is quickest
+  const peer = mine.peer = host ? new Peer(name, LINK) : new Peer(LINK);
+  peer.on('error', e => {
+    if (!live() || mine.open) return;
+    if (host) { if (e.type === 'unavailable-id' && !mine.ready) goOnline('host', newCode()); return; }
+    swap();
+  });
+  peer.on('disconnected', () => { if (live() && host && !mine.open && !peer.destroyed) setTimeout(() => { if (live() && !mine.open && !peer.destroyed && peer.disconnected) peer.reconnect(); }, 1500); });
+  const wire = conn => {
+    conn.on('data', m => { if (live() && mine.conn === conn) hearNet(m); });
+    conn.on('close', () => { if (live() && mine.conn === conn) endNet('Your friend left the game.'); });
+    conn.on('open', () => { if (canStart()) begin(conn); else conn.close(); });
+  };
+  if (host) { peer.on('open', waiting); peer.on('connection', wire); }
+  else peer.on('open', () => { if (live()) wire(peer.connect(name, { serialization: 'json', reliable: false })); });
 }
 function newCode() {
   const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -1394,15 +1457,21 @@ $('join').onclick = () => {
   if (code.length !== 5) { note('Type the 5 letters or numbers your friend sent you.'); $('friendCode').focus(); } else goOnline('guest', code);
 };
 $('cancel').onclick = () => endNet();
+const shares = matchMedia('(pointer: coarse)').matches && !!navigator.share; // phones: send it without leaving the game
+if (shares) $('copy').textContent = 'Send link to your friend';
 $('copy').onclick = async () => {
   const link = location.href.split('#')[0] + '#join-' + net.code;
+  if (shares) {
+    try { await navigator.share({ title: 'Soccer pong', text: 'Play me at Soccer pong!', url: link }); note('Now keep this page open until your friend joins.'); return; }
+    catch (e) { if (e.name === 'AbortError') return; }
+  }
   try { await navigator.clipboard.writeText(link); note('Link copied. Send it to your friend, and keep this page open.'); }
   catch { note('Send your friend this link: ' + link); }
 };
 $('modes').onclick = e => { if (e.target.dataset.m) { if (net) endNet(); mode = e.target.dataset.m; note(''); menu(); } };
 $('levels').onclick = e => { if (e.target.dataset.l) { level = e.target.dataset.l; show(); } };
 addEventListener('blur', () => { keys = {}; keys2 = {}; if (mode !== 'online') pause(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden && mode !== 'online') pause(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && mode !== 'online') pause(); if (!document.hidden && net && net.wake) net.wake(); });
 
 // On claude.ai, a match in progress survives a page update. Elsewhere this does nothing.
 const hot = window.claude?.hot;
