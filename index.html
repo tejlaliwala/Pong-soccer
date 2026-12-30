@@ -604,7 +604,8 @@ const say = text => { $('shout').textContent = text; $('shout').className = text
 // turned around so that both players see themselves in red's place, at the near end.
 const LINK = {};                 // PeerJS settings: empty means its free public service, used only to introduce the two players
 // If two networks refuse a direct link (common on mobile data), moves travel through one of these free public message services
-const RELAYS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+// The last one uses the same port as normal websites (443), because school and work networks often block the others
+const RELAYS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://mqtt.eclipseprojects.io/mqtt'];
 let net = null;                  // { peer, conn, role: 'host' or 'guest', code, heard, ... } while online
 const guest = () => net !== null && net.role === 'guest' && net.open;
 const heardLately = () => !net.open || performance.now() - net.heard < 2000;
@@ -648,6 +649,7 @@ function sendNet(now) {
 }
 function hearNet(m) {
   if (!net || !m || typeof m !== 'object' || !(m.n > net.last)) return;
+  if (!net.last && !net.relayed) net.keepOnly();
   net.last = m.n; net.heard = performance.now();
   const body = (a, s) => { a = Array.isArray(a) ? a : []; return { x: s * num(a[0]), z: s * num(a[1]), vx: s * num(a[2]), vz: s * num(a[3]) }; };
   if (net.role === 'host') {
@@ -736,11 +738,12 @@ async function goOnline(role, code) {
   const mine = net = { role, code, open: false, conn: null, peer: null, relays: [], relayed: false, heard: 0, sent: 0, seq: 0, last: 0, shots: 0, used: 0, passes: 0, passed: 0, passTo: 0, again: 0, noises: [], noise: 0, friend: null, game: null };
   const live = () => net === mine, host = role === 'host', name = 'soccer-pong-4-' + code, id = newCode() + newCode();
   note(host ? 'Setting up your game...' : 'Joining ' + code + '...'); show();
+  const keepOnly = mine.keepOnly = via => { mine.relays.forEach(r => { if (r !== via) r.close(); }); mine.relays = via ? [via] : []; };
   const begin = conn => {                          // the two players are linked
     clearTimeout(mine.wait); clearTimeout(mine.swap); clearInterval(mine.knock);
     const old = mine.conn; mine.conn = conn; mine.relayed = !!conn.relayed; mine.open = true; mine.heard = performance.now(); mine.last = 0;
     if (old && old !== conn) old.close();
-    mine.relays.forEach(r => { if (r !== conn.via) r.close(); }); mine.relays = conn.via ? [conn.via] : [];
+    if (conn.via) keepOnly(conn.via);              // a direct link keeps the backup ready until the friend is really heard
     note(''); $('friendCode').value = ''; newGame(); state = 'playing'; keys = {}; show();
     if (!host) { timer = 0; after = null; say(''); }
   };
@@ -771,6 +774,7 @@ async function goOnline(role, code) {
     }
   };
   const swap = () => { if (!live() || mine.open || mine.relays.length) return; clearTimeout(mine.swap); if (mine.peer) mine.peer.destroy(); startRelays(); };
+  if (host) setTimeout(() => { if (live() && !mine.open && !mine.ready) note('This network seems to block online games. Try another Wi-Fi or mobile data. Still trying...'); }, 15000);
   if (host) startRelays(); else mine.swap = setTimeout(swap, 6000);
   mine.wake = () => { if (live() && host && !mine.open) { mine.relays.forEach(r => r.renew()); const p = mine.peer; if (p && !p.destroyed && p.disconnected) p.reconnect(); } };
   try { await loadPeer(); } catch { if (live() && !host) swap(); return; }
@@ -785,7 +789,12 @@ async function goOnline(role, code) {
   peer.on('disconnected', () => { if (live() && host && !mine.open && !peer.destroyed) setTimeout(() => { if (live() && !mine.open && !peer.destroyed && peer.disconnected) peer.reconnect(); }, 1500); });
   const wire = conn => {
     conn.on('data', m => { if (live() && mine.conn === conn) hearNet(m); });
-    conn.on('close', () => { if (live() && mine.conn === conn) endNet('Your friend left the game.'); });
+    conn.on('close', () => {
+      if (!live() || mine.conn !== conn) return;
+      if (!host || mine.last) return endNet('Your friend left the game.');
+      mine.open = false; mine.conn = null; menu();  // the link closed before a single word: the friend is trying the backup way, so keep waiting
+      $('code').textContent = code; note('Waiting for your friend. Keep this page open.'); show();
+    });
     conn.on('open', () => { if (canStart()) begin(conn); else conn.close(); });
   };
   if (host) { peer.on('open', waiting); peer.on('connection', wire); }
