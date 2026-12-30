@@ -1,6 +1,6 @@
 # Soccer pong
 
-A 3D soccer game that plays like Pong. Open `index.html` to play. Nine modes: Classic, Timed, Penalties, Survival, Targets, Power-ups, Tournament, Crazy and 2 players.
+A 3D soccer game that plays like Pong. Open `index.html` to play. Ten modes: Classic, Timed, Penalties, Survival, Targets, Power-ups, Tournament, Crazy, 2 players and online against a friend.
 
 - **Computer:** arrow keys, WASD or the mouse to run around your box, Esc or P to pause
 - **Phone:** drag a finger anywhere to run
@@ -10,3 +10,5 @@ Touch the ball gently to pass to one of your two teammates, then aim their shot 
 To change the winning score, ball speed or difficulty, edit the settings at the top of the script in `index.html`.
 
 Uses [three.js](https://threejs.org) r149 (MIT licence, see `three-LICENSE.txt`).
+
+Online games connect the two browsers directly with [PeerJS](https://peerjs.com) 1.5.4 (MIT licence, see `peerjs-LICENSE.txt`). Its free public service introduces the players to each other.

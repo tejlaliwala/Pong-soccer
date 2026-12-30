@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Soccer pong</title>
-<meta name="claude:search" content="A 3D soccer game that plays like Pong. Run a red goalkeeper around the penalty box and charge at the bouncing ball to shoot it past the blue computer keeper. A gentle touch passes to one of two teammates, whose shot the player then aims at a target in the goal, and a fast run makes a hard shot. A sunny stadium with a striped pitch and a crowd, nine modes (classic, timed, penalty shootout, survival, targets, power-ups, tournament, crazy rules and two players on one screen), three difficulty levels, and keyboard, mouse or touch controls. Also like air hockey or table football.">
+<meta name="claude:search" content="A 3D soccer game that plays like Pong. Run a red goalkeeper around the penalty box and charge at the bouncing ball to shoot it past the blue computer keeper. A gentle touch passes to one of two teammates, whose shot the player then aims at a target in the goal, and a fast run makes a hard shot. A sunny stadium with a striped pitch and a crowd, ten modes (classic, timed, penalties, survival, targets, power-ups, tournament, crazy rules, two players on one screen, and online against a friend), three difficulty levels, and keyboard, mouse or touch controls. Also like air hockey or table football.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;900&display=swap">
 <style>
@@ -41,6 +41,15 @@ p{margin:0}
 #modes button[aria-pressed=true]{background:var(--blue);color:#fff}
 #modes[hidden],#quit[hidden],#levels[hidden]{display:none}
 #quit{background:#e6ebf4}
+#modes button.all{grid-column:1/-1}
+#go[hidden],#lobby[hidden],#lobby [hidden]{display:none}
+#lobby,#lobby>div{display:grid;gap:10px}
+#lobby .row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
+#lobby input{font:inherit;font-size:20px;font-weight:700;text-align:center;text-transform:uppercase;letter-spacing:.15em;min-height:48px;width:100%;border:2px solid #b9c3d6;border-radius:10px;color:var(--ink);background:#fff}
+#lobby input:focus-visible{outline:3px solid var(--blue);outline-offset:1px}
+#create,#copy{background:var(--red);color:#fff}#join{background:var(--blue);color:#fff}#cancel{background:#e6ebf4}
+#code{font-weight:900;font-size:40px;letter-spacing:.12em;line-height:1.1}
+#note{font-weight:700}#note:empty{display:none}
 #levels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 #levels button{background:#e6ebf4;padding:8px 4px}
 #levels button[aria-pressed=true]{background:var(--ink);color:#fff;opacity:1}
@@ -58,9 +67,16 @@ p{margin:0}
 <div id="tip"></div>
 <section id="menu">
   <h1 id="title">Soccer pong</h1>
-  <div id="modes" role="group" aria-label="Game mode"><button data-m="classic">Classic</button><button data-m="timed">Timed</button><button data-m="pens">Penalties</button><button data-m="survival">Survival</button><button data-m="targets">Targets</button><button data-m="power">Power-ups</button><button data-m="cup">Tournament</button><button data-m="crazy">Crazy</button><button data-m="duel">2 players</button></div>
+  <div id="modes" role="group" aria-label="Game mode"><button data-m="classic">Classic</button><button data-m="timed">Timed</button><button data-m="pens">Penalties</button><button data-m="survival">Survival</button><button data-m="targets">Targets</button><button data-m="power">Power-ups</button><button data-m="cup">Tournament</button><button data-m="crazy">Crazy</button><button data-m="duel">2 players</button><button data-m="online" class="all">Play a friend online</button></div>
   <p id="text">Move with the arrow keys, mouse or a finger. Touch the ball gently to pass, or charge at it to shoot. First to 5 goals wins.</p>
   <div id="levels" role="group" aria-label="Difficulty"><button data-l="easy">Easy</button><button data-l="normal">Normal</button><button data-l="hard">Hard</button></div>
+  <div id="lobby" hidden>
+    <div id="lobbyStart"><button id="create">Create a game</button>
+      <div class="row"><input id="friendCode" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Code" aria-label="Your friend's code"><button id="join">Join</button></div></div>
+    <div id="lobbyWait" hidden><div id="code"></div><button id="copy">Copy link for your friend</button></div>
+    <div id="note" role="status"></div>
+    <button id="cancel" hidden>Cancel</button>
+  </div>
   <button id="go">Kick off</button>
   <button id="quit" hidden>Main menu</button>
 </section>
@@ -114,8 +130,9 @@ const CUP = [
   { stage: 'Final', team: 'Black Panthers', level: 'hard', shirt: '#22242c', shorts: '#22242c' }
 ];
 let round = 0;
+const pvp = () => mode === 'duel' || mode === 'online'; // two people
 const champion = () => mode === 'cup' && state === 'over' && round === CUP.length - 1 && us > them;
-const skill = () => LEVELS[mode === 'cup' ? CUP[round].level : mode === 'duel' ? 'normal' : level];
+const skill = () => LEVELS[mode === 'cup' ? CUP[round].level : pvp() ? 'normal' : level];
 // Crazy: a new silly rule after every goal
 const RULES = { moon: 'Moon gravity', giant: 'Giant ball', two: 'Two balls', tiny: 'Tiny keepers' };
 let rule = '';
@@ -147,7 +164,7 @@ let timer = 0, after = null, inNet = 0, idle = 0, cheer = 0, muted = false;
 let touching = matchMedia('(pointer: coarse)').matches;
 let aimX = 0;                 // where on the goal line your teammate will shoot
 // Which side is aiming a teammate's shot by hand: 1 is red, -1 is blue, 0 is nobody
-const byHand = side => !spare && (side > 0 || mode === 'duel');
+const byHand = side => !spare && (side > 0 || pvp());
 const aiming = () => state === 'playing' && holder && byHand(holder.side) ? holder.side : 0;
 const setAim = x => { const g = goalAt(holder && holder.side < 0 ? 1 : -1) - R - .12; aimX = clamp(x, -g, g); };
 let keys = {}, keys2 = {};    // keys2: blue, when two people play
@@ -199,7 +216,7 @@ function moveMates(dt) {
       const cx = half * 4.3 - p.x, cz = p.side * 1.4 - p.z, n = Math.hypot(cx, cz), go = n > .4 ? 6.5 / n : 0;
       p.vx = cx * go; p.vz = cz * go; p.x += p.vx * dt; p.z += p.vz * dt; continue;
     }
-    const d = ball.z * p.side, mine = owner === p.side, duel = mode === 'duel';
+    const d = ball.z * p.side, mine = owner === p.side, duel = pvp();
     let tx = p.home, tz = p.side * 3, fast = p.side > 0 || duel ? 5.5 : skill().speed;
     if (mine && v > PASS) tx = p.home;                       // a shot: keep out of the way
     else if (d > .3 && d < 6 && (mine || v < 7)) { tx = ball.x; if (v < 7) tz = ball.z; }
@@ -215,7 +232,7 @@ function moveMates(dt) {
   }
 }
 function shoot(p) {
-  const foe = p.side > 0 ? cpu : me, strong = p.side > 0 || mode === 'duel';
+  const foe = p.side > 0 ? cpu : me, strong = p.side > 0 || pvp();
   const way = Math.random() < .4 ? Math.sign(Math.random() - .5) : foe.x > 0 ? -1 : 1; // the computer mostly aims away from the keeper
   const dx = (byHand(p.side) ? aimX : way * (1.5 + Math.random() * 1.6)) - ball.x, dz = -p.side * L - ball.z, d = Math.hypot(dx, dz);
   const v = (strong ? MATE_SHOT : skill().shot) * (has('fire', p.side) ? 1.35 : 1);
@@ -240,6 +257,7 @@ function moveMe(dt) { moveHuman(me, keys, dt); }
 
 function moveCpu(dt) {
   if (mode === 'duel') return moveHuman(cpu, keys2, dt);
+  if (mode === 'online') return moveFriend(dt);
   if (frozen(-1)) { cpu.vx = cpu.vz = 0; return; }
   const danger = b => b.z - (b.vz < 0 ? 4 : 0);        // with two balls, watch the more dangerous one
   if (spare && danger(spare.ball) < danger(ball)) swap();
@@ -286,7 +304,7 @@ function touch(p) {
     ball.vx = dx / n * pace; ball.vz = dz / n * pace;
   }
   if (front && v >= PASS) {
-    const boost = (p === me || mode === 'duel' ? MY_POWER : 1) * (has('fire', p.side) ? 1.35 : 1);
+    const boost = (p === me || pvp() ? MY_POWER : 1) * (has('fire', p.side) ? 1.35 : 1);
     ball.vx *= boost; ball.vz *= boost;
   }
   if (into > 2) {
@@ -351,6 +369,127 @@ function moveBall(dt) {
 }
 
 const say = text => { $('shout').textContent = text; $('shout').className = text.length > 7 ? 'long' : ''; noteLeft = 0; };
+// ---- Online: two browsers talk directly to each other ----
+// The player who creates the game runs the match. The friend sends their moves and gets the match back,
+// turned around so that both players see themselves in red's place, at the near end.
+const LINK = {};                 // PeerJS settings: empty means its free public service, used only to introduce the two players
+let net = null;                  // { peer, conn, role: 'host' or 'guest', code, heard, ... } while online
+const guest = () => net !== null && net.role === 'guest' && net.open;
+const heardLately = () => !net.open || performance.now() - net.heard < 2000;
+const flip = [3, 2, 1, 0];       // which teammate is which, seen from the other end
+const num = (v, lim = 100) => Number.isFinite(v) ? clamp(v, -lim, lim) : 0; // never trust numbers from outside
+const near = (o, n, dt) => { const e = 1 - Math.exp(-dt * 18); for (const k of ['x', 'z']) { n[k] += n['v' + k] * dt; o[k] += n['v' + k] * dt; o[k] += (n[k] - o[k]) * (Math.abs(n[k] - o[k]) > 3 ? 1 : e); o['v' + k] = n['v' + k]; } };
+function shootNow() { if (guest()) net.shots++; else if (holder) holder.hold = 0; }
+
+// On the host: the friend's keeper goes where their browser says it is
+function moveFriend(dt) {
+  const f = net && net.friend; if (!f) return run(cpu, 0, 0, 75, dt);
+  near(cpu, f, dt);
+  cpu.x = clamp(cpu.x, -BOX.x, BOX.x); cpu.z = -clamp(-cpu.z, BOX.front, BOX.back);
+  if (aiming() === -1) { setAim(f.aim); if (f.shots !== net.used) holder.hold = 0; }
+  net.used = f.shots;
+}
+// On the friend's side: run your own keeper here, and glide everything else along between updates
+function guestStep(dt) {
+  moveHuman(me, keys, dt);
+  const g = net.game; if (!g) return;
+  near(cpu, g.men[0], dt); mates.forEach((m, i) => near(m, g.men[i + 1], dt));
+  near(first, g.ball, dt);
+  g.ball.vy -= GRAVITY * dt; g.ball.y += g.ball.vy * dt; if (g.ball.y < R) { g.ball.y = R; g.ball.vy = 0; }
+  ball.y += (g.ball.y - ball.y) * (1 - Math.exp(-dt * 25)); ball.vy = g.ball.vy;
+  if (holder) holder.held += dt;
+}
+const pack = o => [o.x, o.z, o.vx, o.vz].map(v => Math.round(v * 100) / 100);
+function sendNet(now) {
+  if (!net || !net.open || now - net.sent < 30) return;
+  net.sent = now; net.seq++;
+  const m = net.role === 'guest' ? { n: net.seq, me: pack(me), aim: aimX, shots: net.shots, again: net.again }
+    : { n: net.seq, men: [me, ...mates].map(pack), ball: [...pack(first), ball.y, ball.vy], kick: [me, cpu, ...mates].map(p => p.kick), hold: mates.indexOf(holder),
+        aim: aimX, party, inNet, owner, us, them, over: state === 'over', shout: $('shout').textContent, noises: net.noises };
+  try { net.conn.send(m); } catch {}
+}
+function hearNet(m) {
+  if (!net || !m || typeof m !== 'object' || !(m.n > net.last)) return;
+  net.last = m.n; net.heard = performance.now();
+  const body = (a, s) => { a = Array.isArray(a) ? a : []; return { x: s * num(a[0]), z: s * num(a[1]), vx: s * num(a[2]), vz: s * num(a[3]) }; };
+  if (net.role === 'host') {
+    net.friend = { ...body(m.me, -1), aim: -num(m.aim), shots: num(m.shots, 1e9) };
+    if (num(m.again, 1e9) > net.again) { net.again = num(m.again, 1e9); if (state === 'over') { newGame(); state = 'playing'; show(); } }
+    return;
+  }
+  const men = Array.isArray(m.men) ? m.men : [], b = Array.isArray(m.ball) ? m.ball : [], kick = Array.isArray(m.kick) ? m.kick : [];
+  net.game = { men: [body(men[0], -1), ...flip.map(i => body(men[i + 1], -1))], ball: { ...body(b, -1), y: num(b[4]), vy: num(b[5]) } };
+  [cpu, me, ...flip.map(i => mates[i])].forEach((p, i) => { if (num(kick[i]) > p.kick + .3) p.kick = num(kick[i], 1); });
+  const h = Number.isInteger(m.hold) && m.hold >= 0 && m.hold < 4 ? mates[flip[m.hold]] : null;
+  if (h !== holder) { holder = h; if (h) { h.held = 0; setAim(0); } }
+  if (h && h.side < 0) setAim(-num(m.aim));
+  party = -Math.sign(num(m.party)); inNet = -Math.sign(num(m.inNet)); owner = -Math.sign(num(m.owner));
+  const text = String(m.shout || '').slice(0, 12); if ($('shout').textContent !== text) say(text);
+  if (us !== num(m.them) || them !== num(m.us)) { us = num(m.them); them = num(m.us); showScore(); cheer = 1.8; }
+  for (const q of Array.isArray(m.noises) ? m.noises : []) if (Array.isArray(q) && q[0] > net.noise) {
+    net.noise = q[0];
+    if (q[1] === 'thump') thump(clamp(num(q[2], 900), 40, 900), clamp(num(q[3]), .02, .8)); else if (q[1] === 'whistle') whistle(); else if (q[1] === 'roar') roar();
+  }
+  const now = m.over ? 'over' : 'playing';
+  if (state !== now) { state = now; show(); }
+}
+const noise = (...q) => { if (net && net.role === 'host') net.noises = [...net.noises, [++net.noise, ...q]].slice(-8); };
+
+const inClaude = () => !!window.claude || /claude/.test(location.hostname);
+const note = text => { $('note').textContent = text; };
+function loadPeer() {
+  return window.Peer ? Promise.resolve() : new Promise((ok, no) => {
+    const t = document.createElement('script'); t.src = 'peerjs.min.js'; t.onload = ok; t.onerror = no; document.body.append(t);
+  });
+}
+function endNet(text = '') {
+  const old = net; net = null; leaving = false;
+  if (old) { clearTimeout(old.wait); if (old.peer) old.peer.destroy(); }
+  if (mode === 'online') { menu(); note(text); }
+}
+async function goOnline(role, code) {
+  endNet(); wakeSound();
+  const mine = net = { role, code, open: false, conn: null, peer: null, heard: 0, sent: 0, seq: 0, last: 0, shots: 0, used: 0, again: 0, noises: [], noise: 0, friend: null, game: null };
+  const live = () => net === mine;
+  note(role === 'host' ? 'Setting up your game...' : 'Joining ' + code + '...'); show();
+  try { await loadPeer(); } catch { if (live()) endNet('Could not load the online part of the game. Check your connection and try again.'); return; }
+  if (!live()) return;
+  const name = c => 'soccer-pong-1-' + c;
+  const peer = mine.peer = role === 'host' ? new Peer(name(code), LINK) : new Peer(LINK);
+  peer.on('error', e => {
+    if (!live()) return;
+    if (e.type === 'unavailable-id') return goOnline('host', newCode());
+    if (mine.open || (role === 'host' && mine.ready)) return; // a match no longer needs the service, and a waiting host reconnects below
+    endNet({ 'peer-unavailable': 'No game found with that code. Check it, and ask your friend to keep their page open.',
+      'browser-incompatible': 'This browser cannot play online. Try another one.' }[e.type] || 'Could not reach the online service. Try again in a minute.');
+  });
+  peer.on('disconnected', () => { if (live() && role === 'host' && !mine.open && !peer.destroyed) setTimeout(() => { if (live() && !mine.open && !peer.destroyed && peer.disconnected) peer.reconnect(); }, 1500); }); // such as after switching apps to send the link
+  const wire = conn => {
+    mine.conn = conn;
+    conn.on('data', m => { if (live()) hearNet(m); });
+    conn.on('close', () => { if (live()) endNet('Your friend left the game.'); });
+    conn.on('open', () => {
+      if (!live()) return;
+      clearTimeout(mine.wait); mine.open = true; mine.heard = performance.now(); note('');
+      $('friendCode').value = '';
+      newGame(); state = 'playing'; keys = {}; show();
+      if (role === 'guest') { timer = 0; after = null; say(''); }
+    });
+  };
+  if (role === 'host') {
+    peer.on('open', () => { if (live() && !mine.open) { mine.ready = true; $('code').textContent = code; note('Waiting for your friend. Keep this page open.'); show(); } });
+    peer.on('connection', conn => { if (!live() || mine.conn) return conn.on('open', () => conn.close()); wire(conn); });
+  } else {
+    peer.on('open', () => { if (live()) wire(peer.connect(name(code), { serialization: 'json', reliable: false })); });
+    mine.wait = setTimeout(() => { if (live() && !mine.open) endNet('Could not connect. One of your networks may block direct games. Try another Wi-Fi or mobile data.'); }, 20000);
+  }
+}
+function newCode() {
+  const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  return [...crypto.getRandomValues(new Uint8Array(5))].map(n => letters[n % 32]).join('');
+}
+let leaving = false;             // online, the match keeps going while you decide whether to leave
+
 function finish() {
   const key = mode + '-' + level;
   if ((mode === 'survival' || mode === 'targets') && us > (best[key] || 0)) {
@@ -481,6 +620,8 @@ function drillStep(dt) {
 }
 
 function step(dt) {
+  if (net && !heardLately()) return;                // wait while the friend's connection is stuck
+  if (guest()) return guestStep(dt);
   if (drill()) return drillStep(dt);
   moveMe(dt); moveCpu(dt);
   for (let n = spare ? 2 : 1; n--;) {
@@ -527,6 +668,7 @@ const ABOUT = {
   cup: 'Beat three teams to win the trophy. Each one is harder than the last. First to ' + CUP_GOALS + ' goals wins each match.',
   crazy: 'A new silly rule after every goal: ' + Object.values(RULES).join(', ').toLowerCase() + '. First to ' + GOALS_TO_WIN + ' goals wins.',
   duel: 'Red: WASD or mouse, shoot with Space or a click. Blue: arrow keys, shoot with Enter. On a phone, blue plays on the top half of the screen.',
+  online: 'Play a friend on another phone or computer. Create a game and send them the link, or type in their code.',
   classic: 'Move with the arrow keys, mouse or a finger. Touch the ball gently to pass, or charge at it to shoot. First to ' + GOALS_TO_WIN + ' goals wins.',
   timed: 'Score the most goals in ' + MATCH_TIME / 60 + ' minutes. If it is a tie, the next goal wins.',
   pens: KICKS + ' kicks each. Aim and shoot, then move your keeper to save blue\'s kick.',
@@ -535,7 +677,8 @@ const ABOUT = {
 };
 function showScore() {
   $('us').textContent = us; $('them').textContent = them;
-  $('name1').textContent = mode === 'targets' ? 'Points' : mode === 'duel' ? 'Red' : 'You'; $('name2').textContent = mode === 'duel' ? 'Blue' : 'CPU'; $('them').hidden = $('name2').hidden = mode === 'targets';
+  $('name1').textContent = mode === 'targets' ? 'Points' : mode === 'duel' ? 'Red' : 'You'; $('name2').textContent = mode === 'duel' ? 'Blue' : mode === 'online' ? 'Friend' : 'CPU';
+  $('name1').className = guest() ? 'b' : 'r'; $('name2').className = guest() ? 'r' : 'b'; $('them').hidden = $('name2').hidden = mode === 'targets';
 }
 let infoNow = null;
 function showInfo() {
@@ -543,7 +686,7 @@ function showInfo() {
     '<i class="' + (list[i] === undefined ? '' : list[i] ? 'y' : 'n') + '"></i>').join('') + '</div>';
   const left = LIVES - them, n = Math.max(KICKS, kicks.us.length, kicks.them.length);
   const html = state === 'menu' ? '' : {
-    classic: 'First to ' + GOALS_TO_WIN, duel: 'First to ' + GOALS_TO_WIN,
+    classic: 'First to ' + GOALS_TO_WIN, duel: 'First to ' + GOALS_TO_WIN, online: 'First to ' + GOALS_TO_WIN,
     crazy: RULES[rule], cup: CUP[round].stage + ': ' + CUP[round].team,
     power: fx.length ? fx.map(e => '<div>' + (e.side > 0 ? 'You: ' : 'CPU: ') + POWERS[e.kind].name + ' ' + Math.ceil(e.left) + '</div>').join('') : 'Hit the box for a power',
     timed: clock > 0 ? time(clock) : 'Next goal wins',
@@ -556,9 +699,13 @@ function showInfo() {
 function show() {
   showScore(); showInfo();
   const paused = state === 'paused';
-  $('menu').hidden = state === 'playing';
+  $('menu').hidden = state === 'playing' && !leaving;
   $('pause').disabled = state !== 'playing';
-  $('modes').hidden = paused || champion(); $('quit').hidden = !$('modes').hidden; $('levels').hidden = mode === 'cup' || mode === 'duel';
+  const lobby = mode === 'online' && state === 'menu', busy = net !== null;
+  $('pause').textContent = mode === 'online' ? 'Leave' : 'Pause';
+  $('go').hidden = lobby; $('lobby').hidden = !lobby || inClaude();
+  $('lobbyStart').hidden = busy; $('cancel').hidden = !busy; $('lobbyWait').hidden = !(busy && net.role === 'host' && $('code').textContent === net.code);
+  $('modes').hidden = paused || champion() || leaving || busy; $('quit').hidden = !$('modes').hidden || lobby; $('levels').hidden = mode === 'cup' || pvp();
   for (const b of $('modes').children) b.setAttribute('aria-pressed', b.dataset.m === mode);
   for (const b of $('levels').children) {
     b.setAttribute('aria-pressed', b.dataset.l === level);
@@ -566,7 +713,7 @@ function show() {
   }
   const extra = record ? ' New best!' : ' Your best is ' + bestNow() + '.';
   const cupNow = CUP[round], next = CUP[round + 1], score = 'Final score ' + us + ' to ' + them + '.';
-  const ended = mode === 'duel' ? [us > them ? 'Red wins!' : 'Blue wins!', score]
+  const ended = mode === 'online' ? [us > them ? 'You win!' : 'Your friend wins', score] : mode === 'duel' ? [us > them ? 'Red wins!' : 'Blue wins!', score]
     : mode === 'cup' ? champion() ? ['Champions!', 'You beat the ' + cupNow.team + ' ' + us + ' to ' + them + ' and won the trophy. Trophies so far: ' + (best.cups || 1) + '.']
       : us > them ? ['You\'re through!', score + ' Next is the ' + next.stage.toLowerCase() + ' against the ' + next.team + '.']
       : ['Knocked out', 'The ' + cupNow.team + ' won ' + them + ' to ' + us + '. Start again from the quarter-final.']
@@ -574,10 +721,10 @@ function show() {
     : mode === 'survival' ? ['Game over', 'You scored ' + us + (us === 1 ? ' goal' : ' goals') + ' and lasted ' + time(elapsed) + '.' + extra]
     : [us > them ? 'You win!' : 'CPU wins', score];
   const [a, b, c] = {
-    menu: ['Soccer pong', ABOUT[mode], 'Kick off'],
+    menu: ['Soccer pong', lobby && inClaude() ? 'Online games do not work inside Claude. Open the game on its own website to play a friend online.' : ABOUT[mode], 'Kick off'],
     paused: ['Paused', 'Press Space or Resume to carry on.', 'Resume'],
     over: [...ended, mode === 'cup' && us > them && next ? 'Play the ' + next.stage.toLowerCase() : 'Play again'],
-    playing: ['', '', '']
+    playing: ['Leave the game?', 'The match is still going. If you leave, it ends for your friend too.', 'Keep playing']
   }[state];
   $('title').textContent = a; $('text').textContent = b; $('go').textContent = c;
 }
@@ -594,11 +741,16 @@ function newGame() {
   if (rule) say(RULES[rule] + '!');
 }
 function go() {
+  if (leaving) { leaving = false; return show(); }
+  if (mode === 'online') {
+    if (!net || state !== 'over') return;
+    wakeSound(); if (guest()) { net.again++; return; }
+  }
   wakeSound();
   if (state === 'menu' || state === 'over') newGame();
   state = 'playing'; keys = {}; keys2 = {}; show();
 }
-function pause() { if (state === 'playing') { state = 'paused'; show(); } }
+function pause() { if (mode === 'online') { leaving = state === 'playing'; return show(); } if (state === 'playing') { state = 'paused'; show(); } }
 // Back to the menu, with everyone in their places
 function menu() {
   clearExtras(); round = party = 0;
@@ -619,9 +771,10 @@ function tone(type, f0, f1, len, vol) {
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + len);
   o.connect(g).connect(ac.destination); o.start(t); o.stop(t + len);
 }
-function thump(f, vol) { tone('sine', f, f / 3, .16, vol); }
-function whistle() { tone('square', 2300, 2150, .25, .05); }
+function thump(f, vol) { noise('thump', Math.round(f), Math.round(vol * 100) / 100); tone('sine', f, f / 3, .16, vol); }
+function whistle() { noise('whistle'); tone('square', 2300, 2150, .25, .05); }
 function roar() {
+  noise('roar');
   if (!ac || muted) return;
   const n = ac.sampleRate * 1.6, buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0);
   for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.sin(Math.PI * i / n);
@@ -810,7 +963,8 @@ if (renderer) {
   function moveFans(dt) {
     const still = calm.matches ? 0 : 1, shot = Math.hypot(first.vx, first.vz) > 15 && !inNet ? .3 : 0; // they half rise for a shot
     fanTime.value += dt * still;
-    for (const [m, side] of [[redMood, 1], [blueMood, -1]]) {
+    const own = guest() ? -1 : 1;
+    for (const [m, side] of [[redMood, own], [blueMood, -own]]) {
       const want = party ? (party === side ? 1 : -.85) : state === 'playing' && Math.sign(-first.vz) === side ? shot : 0;
       m.value += (want * (still || .4) - m.value) * (1 - Math.exp(-dt * 6));
     }
@@ -1133,11 +1287,11 @@ if (renderer) {
       fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, p }); p.aim = { x: p.x, z: p.z };
     }
     point(e);
-    if (!touching && aiming() === 1) holder.hold = 0;  // click to shoot
+    if (!touching && aiming() === 1) shootNow();  // click to shoot
   });
   for (const n of ['pointerup', 'pointercancel']) $('view').addEventListener(n, e => {
     const f = fingers.get(e.pointerId);
-    if (f && n === 'pointerup' && aiming() === f.p.side && holder.held > .25) holder.hold = 0; // let go to shoot
+    if (f && n === 'pointerup' && aiming() === f.p.side && holder.held > .25) { if (f.p === me) shootNow(); else holder.hold = 0; } // let go to shoot
     fingers.delete(e.pointerId);
   });
 
@@ -1180,10 +1334,12 @@ if (renderer) {
       }
       for (const e of [-1, 1]) goals[e].scale.x += (goalAt(e) / GOAL - goals[e].scale.x) * Math.min(1, dt * 10);
       for (const b of ends) { const w = W - GOAL * goals[b.e].scale.x; b.o.scale.x = w / (W - GOAL); b.o.position.x = b.x * (W - w / 2); }
-      const kitWant = mode === 'cup' ? round + 1 : 0;
+      const kitWant = mode === 'cup' ? round + 1 : guest() ? 9 : 0;
       if (kitWant !== kitNow) {
         kitNow = kitWant; const c = CUP[round];
-        for (const k of [blue, team[2], team[3]]) kitNow ? k.kit(c.shirt, c.shorts) : k.kit(BLUE.shirt, BLUE.shorts);
+        const them = kitNow === 9 ? RED : kitNow ? c : BLUE, ours = kitNow === 9 ? BLUE : RED; // a friend who joins plays in blue
+        for (const k of [blue, team[2], team[3]]) k.kit(them.shirt, them.shorts);
+        for (const k of [red, team[0], team[1]]) k.kit(ours.shirt, ours.shorts);
       }
       trophy.visible = bits.visible = champion();
       if (champion()) {
@@ -1209,8 +1365,10 @@ if (renderer) {
       }
       moveFans(dt);
     }
+    sendNet(now);
+    if (net && net.open && now - net.heard > 20000) endNet('Lost the connection to your friend.');
     const side = aiming(), duel = mode === 'duel', who = duel ? (side > 0 ? 'Red: ' : 'Blue: ') : '';
-    const tip = side ? who + (touching ? (duel ? 'drag to aim, let go to shoot' : 'Drag to aim, let go to shoot')
+    const tip = net && net.open && !heardLately() ? 'Waiting for your friend...' : mode === 'online' && side < 0 ? 'Your friend is aiming. Get ready!' : side ? who + (touching ? (duel ? 'drag to aim, let go to shoot' : 'Drag to aim, let go to shoot')
       : duel ? (side > 0 ? 'aim, then Space or click to shoot' : 'aim with left and right, Enter to shoot') : 'Aim with the mouse or left and right. Click or Space to shoot')
       : mode === 'pens' && shotSide < 0 && state === 'playing' ? 'Move to save the kick!' : '';
     showInfo();
@@ -1226,7 +1384,8 @@ const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'righ
                ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down' };
 addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  const blue = mode === 'duel';
+  const blue = mode === 'duel', typing = e.target.tagName === 'INPUT';
+  if (typing) { if (e.code === 'Enter') $('join').click(); return; }
   if (KEYS[e.code]) { e.preventDefault(); (blue && e.code.startsWith('Arrow') ? keys2 : keys)[KEYS[e.code]] = true; }
   else if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) { if (state === 'playing') pause(); else if (state === 'paused') go(); }
   else if ((e.code === 'Space' || e.code === 'Enter') && e.target.tagName !== 'BUTTON' && !$('go').disabled) {
@@ -1234,7 +1393,8 @@ addEventListener('keydown', e => {
     if (e.repeat) return;
     const side = aiming();
     if (blue && state === 'playing') { if (side === (e.code === 'Enter' ? -1 : 1)) holder.hold = 0; } // each player has a shoot key
-    else if (side) holder.hold = 0;   // shoot
+    else if (side === 1) shootNow();
+    else if (mode === 'online') { if (state === 'over' || leaving) go(); }
     else if (state === 'playing') pause(); else go();
   }
 });
@@ -1242,18 +1402,32 @@ addEventListener('keyup', e => { if (KEYS[e.code]) (mode === 'duel' && e.code.st
 $('go').onclick = e => { go(); e.currentTarget.blur(); };
 $('pause').onclick = e => { pause(); e.currentTarget.blur(); };
 $('sound').onclick = e => { muted = !muted; e.currentTarget.textContent = muted ? 'Unmute' : 'Mute'; e.currentTarget.blur(); };
-$('quit').onclick = menu;
-$('modes').onclick = e => { if (e.target.dataset.m) { mode = e.target.dataset.m; menu(); } };
+$('quit').onclick = () => { if (net) endNet(); else menu(); };
+$('create').onclick = () => goOnline('host', newCode());
+$('join').onclick = () => {
+  const code = $('friendCode').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (code.length !== 5) { note('Type the 5 letters or numbers your friend sent you.'); $('friendCode').focus(); } else goOnline('guest', code);
+};
+$('cancel').onclick = () => endNet();
+$('copy').onclick = async () => {
+  const link = location.href.split('#')[0] + '#join-' + net.code;
+  try { await navigator.clipboard.writeText(link); note('Link copied. Send it to your friend, and keep this page open.'); }
+  catch { note('Send your friend this link: ' + link); }
+};
+$('modes').onclick = e => { if (e.target.dataset.m) { if (net) endNet(); mode = e.target.dataset.m; note(''); menu(); } };
 $('levels').onclick = e => { if (e.target.dataset.l) { level = e.target.dataset.l; show(); } };
-addEventListener('blur', () => { keys = {}; keys2 = {}; pause(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+addEventListener('blur', () => { keys = {}; keys2 = {}; if (mode !== 'online') pause(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && mode !== 'online') pause(); });
 
 // On claude.ai, a match in progress survives a page update. Elsewhere this does nothing.
 const hot = window.claude?.hot;
 hot?.snapshot(() => ({ us, them, level, state, mode, clock, elapsed, kicks, round }));
 function start(d) {
-  if (d?.level) {
+  const invite = /^#join-([a-z0-9]{5})$/i.exec(location.hash);
+  if (invite) { mode = 'online'; $('friendCode').value = invite[1].toUpperCase(); note('Your friend invited you. Press Join to play!'); }
+  else if (d?.level) {
     ({ us, them, level, state, mode = 'classic', clock = 0, elapsed = 0, kicks = kicks, round = 0 } = d);
+    if (mode === 'online') state = 'menu';
     if (state === 'playing' || state === 'paused') {
       if (!drill() && mode !== 'timed' && mode !== 'survival' && Math.max(us, them) >= goalsToWin()) state = 'over';
       else { state = 'paused'; if (mode === 'crazy') newRule(); if (drill()) nextKick(); else serve(1); }
