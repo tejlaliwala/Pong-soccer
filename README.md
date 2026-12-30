@@ -12,3 +12,10 @@ To change the winning score, ball speed or difficulty, edit the settings at the 
 Uses [three.js](https://threejs.org) r149 (MIT licence, see `three-LICENSE.txt`).
 
 Online games connect the two browsers directly with [PeerJS](https://peerjs.com) 1.5.4 (MIT licence, see `peerjs-LICENSE.txt`). Its free public service introduces the players to each other.
+
+## Credits
+
+`people.js` holds the players and the crowd:
+
+- Bodies, faces, hair and clothes are made from [MakeHuman](http://www.makehumancommunity.org) assets, released under CC0.
+- Running and kicking come from the [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu), in the BVH conversion by Bruce Hahne. The database was created with funding from NSF EIA-0196217.

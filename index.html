@@ -438,9 +438,10 @@ const noise = (...q) => { if (net && net.role === 'host') net.noises = [...net.n
 const inClaude = () => !!window.claude || /claude/.test(location.hostname);
 const note = text => { $('note').textContent = text; };
 function loadPeer() {
-  return window.Peer ? Promise.resolve() : new Promise((ok, no) => {
-    const t = document.createElement('script'); t.src = 'peerjs.min.js'; t.onload = ok; t.onerror = no; document.body.append(t);
-  });
+  return window.Peer ? Promise.resolve() : loadScript('peerjs.min.js');
+}
+function loadScript(src) {
+  return new Promise((ok, no) => { const t = document.createElement('script'); t.src = src; t.onload = ok; t.onerror = no; document.body.append(t); });
 }
 function endNet(text = '') {
   const old = net; net = null; leaving = false;
@@ -726,7 +727,7 @@ function show() {
     over: [...ended, mode === 'cup' && us > them && next ? 'Play the ' + next.stage.toLowerCase() : 'Play again'],
     playing: ['Leave the game?', 'The match is still going. If you leave, it ends for your friend too.', 'Keep playing']
   }[state];
-  $('title').textContent = a; $('text').textContent = b; $('go').textContent = c;
+  $('title').textContent = a; $('text').textContent = b; if (!$('go').disabled) $('go').textContent = c; // waiting for the players: leave the label alone
 }
 function clearExtras() { ball = first; spare = null; rule = ''; R = BALL; fx = []; pickup = null; pickupIn = 4; owner = 0; }
 function newGame() {
@@ -784,18 +785,19 @@ function roar() {
 }
 
 // ---- 3D scene ----
+THREE.ColorManagement.legacyMode = false; // work in real light, not screen colours
 let renderer = null;
 try { renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true }); }
 catch {
   $('text').textContent = 'This game needs 3D graphics (WebGL), which this browser has turned off. Try another browser.';
   $('go').disabled = true;
 }
-if (renderer) {
+function build() {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(45, 1, .1, 200);
   scene.background = new THREE.Color('#8fd0f5');
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  scene.add(new THREE.HemisphereLight('#ffffff', '#9fc08a', .62));
-  const sun = new THREE.DirectionalLight('#fff4dc', .6);
+  renderer.outputEncoding = THREE.sRGBEncoding; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  scene.add(new THREE.HemisphereLight('#dcebff', '#8aa870', .8));
+  const sun = new THREE.DirectionalLight('#fff0d6', 1.05);
   sun.position.set(-9, 18, 7); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -13, right: 13, top: 15, bottom: -15, far: 50 });
   scene.add(sun);
@@ -808,12 +810,15 @@ if (renderer) {
   const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
   const paint = (w, h, fn) => {
     const c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d'));
-    const t = new THREE.CanvasTexture(c); t.anisotropy = 8; return t;
+    const t = new THREE.CanvasTexture(c); t.anisotropy = 8; t.encoding = THREE.sRGBEncoding; return t;
   };
 
+  // Thousands of short strokes, light and dark, like cut grass
+  const blades = (g, w, h, n) => { for (let i = 0; i < n; i++) { g.fillStyle = ['#1d5a2030', '#2c6f2a38', '#8cc46a26', '#6fae5230'][i % 4]; g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 1.5, 3 + Math.random() * 6); } };
   // Pitch: 1 metre is 64 pixels
   const pitch = paint(704, 1280, g => {
-    for (let i = 0; i < 10; i++) { g.fillStyle = i % 2 ? '#3f9f46' : '#4bb052'; g.fillRect(0, i * 128, 704, 128); }
+    for (let i = 0; i < 10; i++) { g.fillStyle = i % 2 ? '#3d8a3b' : '#4a9c44'; g.fillRect(0, i * 128, 704, 128); }
+    blades(g, 704, 1280, 26000);
     g.strokeStyle = g.fillStyle = '#fff'; g.lineWidth = 8;
     g.strokeRect(4, 4, 696, 1272);
     g.beginPath(); g.moveTo(0, 640); g.lineTo(704, 640); g.stroke();
@@ -824,7 +829,8 @@ if (renderer) {
     g.beginPath(); g.arc(352, 1026, 80, Math.PI, 0); g.stroke();
   });
   const flat = (w, h, m, y) => { const o = add(new THREE.PlaneGeometry(w, h), m, 0, y, 0, scene, false); o.rotation.x = -Math.PI / 2; };
-  flat(200, 200, mat('#378c40'), -.02);
+  const lawn = paint(256, 256, g => { g.fillStyle = '#3a8038'; g.fillRect(0, 0, 256, 256); blades(g, 256, 256, 2500); }); lawn.wrapS = lawn.wrapT = THREE.RepeatWrapping; lawn.repeat.set(50, 50);
+  flat(200, 200, new THREE.MeshLambertMaterial({ map: lawn }), -.02);
   flat(W * 2, L * 2, new THREE.MeshLambertMaterial({ map: pitch }), 0);
 
   // Side boards that the ball bounces off
@@ -867,84 +873,64 @@ if (renderer) {
     const h = .9 + r * .75, out = 7.8 + r * 1.05;
     for (const s of [-1, 1]) {
       add(box(1.05, h, 30), stone, s * out, h / 2, -3, scene, false);
-      for (let z = -17; z < 11; z += .85) seats.push([s * out, h, z, -s * Math.PI / 2]);
+      for (let z = -17; z < 11; z += .66) seats.push([s * out, h, z, -s * Math.PI / 2]);
     }
     add(box(15 + r * 2.1, h, 1.05), stone, 0, h / 2, -13.6 - r * 1.05, scene, false);
-    for (let x = -7 - r; x <= 7 + r; x += .85) seats.push([x, h, -13.6 - r * 1.05, 0]);
+    for (let x = -7 - r; x <= 7 + r; x += .66) seats.push([x, h, -13.6 - r * 1.05, 0]);
   }
-  // Each fan has a body, head, hair, legs and two arms. The graphics chip moves them all, which keeps it fast.
+  // The fans are photographs of 3D people: 8 people, 12 poses, 3 angles. The graphics chip picks the right one for each seat.
   const fanTime = { value: 0 }, redMood = { value: 0 }, blueMood = { value: 0 }, wave = { value: -1 }; // mood: 1 is wild, -1 is gutted
-  const fanGeo = (() => {
-    const out = { position: [], normal: [], uv: [], kind: [], arm: [] };
-    const put = (geo, x, y, z, kind, arm = 0) => {           // kind: 0 shirt, 1 skin, 2 hair, 3 trousers
-      const g = geo.toNonIndexed().translate(x, y, z), n = g.attributes.position.count;
-      for (const a of ['position', 'normal', 'uv']) for (const v of g.attributes[a].array) out[a].push(v);
-      for (let i = 0; i < n; i++) { out.kind.push(kind); out.arm.push(arm); }
-    };
-    put(new THREE.CylinderGeometry(.13, .15, .5, 8).scale(1.25, 1, .85), 0, .46, 0, 0);
-    put(new THREE.SphereGeometry(.17, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(1.15, .5, .8), 0, .7, 0, 0);
-    put(new THREE.CylinderGeometry(.05, .06, .1, 6), 0, .8, 0, 1);
-    put(new THREE.SphereGeometry(.12, 9, 7).scale(.9, 1.1, 1), 0, .94, .01, 1);
-    put(new THREE.SphereGeometry(.13, 9, 4, 0, Math.PI * 2, 0, Math.PI * .5).rotateX(-.35).scale(.93, 1.05, 1.02), 0, .96, -.012, 2);
-    for (const x of [-1, 1]) {
-      put(box(.13, .14, .36), x * .09, .2, .13, 3); put(box(.11, .24, .12), x * .09, .05, .28, 3);
-      put(new THREE.CylinderGeometry(.05, .045, .26, 6), x * .21, .57, 0, 0, x);
-      put(new THREE.CylinderGeometry(.036, .03, .26, 6), x * .21, .32, 0, 1, x);
-      put(new THREE.SphereGeometry(.042, 6, 4), x * .21, .17, 0, 1, x);
-    }
-    const g = new THREE.BufferGeometry();
-    for (const n in out) g.setAttribute(n, new THREE.Float32BufferAttribute(out[n], { position: 3, normal: 3, uv: 2 }[n] || 1));
-    return g;
-  })();
   const pick = a => a[Math.floor(Math.random() * a.length)], hex = c => new THREE.Color(c);
-  const skins = ['#f2c9a5', '#e0a77c', '#c98f63', '#8a5a3b', '#5e3b26'].map(hex), hairs = ['#1d1410', '#1d1410', '#4a2d18', '#8c5a2b', '#d8b46a', '#9a9a9a'].map(hex);
-  const fanMat = mat('#ffffff');
-  fanMat.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, { uTime: fanTime, uRed: redMood, uBlue: blueMood, uWave: wave });
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', `#include <common>
-        attribute float kind, arm, seed, team; attribute vec3 skinC, hairC;
-        uniform float uTime, uRed, uBlue, uWave;`)
-      .replace('#include <color_vertex>', `#include <color_vertex>
-        if (kind > 2.5) vColor = vec3(.13, .15, .22); else if (kind > 1.5) vColor = hairC; else if (kind > .5) vColor = skinC;`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-        {
-          float mood = team > .5 ? uRed : team < -.5 ? uBlue : max(uRed, uBlue) * .6;
-          vec3 seat = instanceMatrix[3].xyz;
-          float along = seat.z < -13. ? .5 + seat.x / 60. : seat.x < 0. ? .35 - (seat.z + 13.) / 75. : .65 + (seat.z + 13.) / 75.;
-          float ola = uWave < 0. ? 0. : exp(-pow((along - uWave) * 16., 2.));
-          float up = clamp(max(mood * (.75 + .5 * fract(seed * 7.)), ola), 0., 1.), sad = clamp(-mood, 0., 1.);
-          float beat = uTime * (7. + 3. * fract(seed * 3.)) + seed * 40.;
-          float clapper = step(.72, fract(seed * 13. + floor(uTime / 6. + seed * 5.) * .37)) * (1. - up) * (1. - sad);
-          if (abs(arm) > .5) {
-            vec3 hub = vec3(arm * .2, .68, 0.); vec3 d = transformed - hub;
-            float raise = mix(.1, 2.75 + .3 * sin(beat), up) + sad * 2.45 - clapper * (.35 + .22 * sin(uTime * 13. + seed * 30.));
-            float ahead = mix(.75, .1, max(up, sad)) + clapper * .75;
-            d.yz = vec2(d.y * cos(ahead) + d.z * sin(ahead), -d.y * sin(ahead) + d.z * cos(ahead));
-            float a = arm * raise;
-            d.xy = vec2(d.x * cos(a) - d.y * sin(a), d.x * sin(a) + d.y * cos(a));
-            transformed = hub + d;
-          }
-          if (kind > 2.5) transformed.z *= 1. - .7 * up;                         // stand up to cheer
-          transformed.z += sad * .16 * transformed.y;                            // slump forward
-          transformed.x += (.02 + .05 * up) * sin(uTime * 1.7 + seed * 30.) * transformed.y;
-          transformed.y += up * .22 + max(mood, 0.) * abs(sin(beat * .8)) * .3;
-        }`);
-  };
-  const crowd = seats.filter(() => Math.random() < .93).sort(() => Math.random() - .5), fans = new THREE.InstancedMesh(fanGeo, fanMat, crowd.length);
+  const crowd = seats.filter(() => Math.random() < .95).sort(() => Math.random() - .5), fanGeo = new THREE.InstancedBufferGeometry();
   {
-    const seed = [], side = [], skinC = [], hairC = [], o = new THREE.Object3D();
-    crowd.forEach(([x, y, z, turn], i) => {
+    const plane = new THREE.PlaneGeometry(1, 1).translate(0, .5, 0), at = { seat: [], who: [], tint: [] };
+    fanGeo.index = plane.index; fanGeo.setAttribute('position', plane.attributes.position); fanGeo.setAttribute('uv', plane.attributes.uv);
+    crowd.forEach(([x, y, z, turn]) => {
       const lean = turn > 0 ? .62 : turn < 0 ? .2 : .42, q = Math.random(); // more red on the left, more blue on the right
-      const t = q < .16 ? 0 : Math.random() < lean ? 1 : -1;
-      o.position.set(x, y, z + (Math.random() - .5) * .12); o.rotation.y = turn + (Math.random() - .5) * .3;
-      o.scale.setScalar(1.08 + Math.random() * .16); o.updateMatrix();
-      fans.setMatrixAt(i, o.matrix); fans.setColorAt(i, hex(t > 0 ? pick(['#d92332', '#b81c2a', '#ffffff']) : t < 0 ? pick(['#1f5fd0', '#184ba6', '#dfe8fb']) : pick(['#ffd23f', '#6b7486', '#2f3542'])));
-      seed.push(Math.random()); side.push(t); skinC.push(...pick(skins).toArray()); hairC.push(...pick(hairs).toArray());
+      const t = q < .16 ? 0 : Math.random() < lean ? 1 : -1, sideways = turn ? 'z' : 'x', slip = (Math.random() - .5) * .16;
+      at.seat.push(x + (sideways === 'x' ? slip : 0), y, z + (sideways === 'z' ? slip : 0), turn + (Math.random() - .5) * .3);
+      at.who.push(Math.floor(Math.random() * 8), Math.random(), t, .95 + Math.random() * .1);
+      at.tint.push(...hex(t > 0 ? pick(['#d0101f', '#b5121f', '#e02a30', '#f4f4f4']) : t < 0 ? pick(['#1450c8', '#123f9e', '#2a66d8', '#e4ecfb']) : pick(['#e8b92c', '#59616f', '#20242e', '#f0f0ee', '#4a6b52'])).toArray());
     });
-    for (const [n, a, size] of [['seed', seed, 1], ['team', side, 1], ['skinC', skinC, 3], ['hairC', hairC, 3]]) fanGeo.setAttribute(n, new THREE.InstancedBufferAttribute(new Float32Array(a), size));
-    fans.frustumCulled = false; scene.add(fans);
+    for (const n in at) fanGeo.setAttribute(n, new THREE.InstancedBufferAttribute(new Float32Array(at[n]), at[n].length / crowd.length));
+    fanGeo.instanceCount = crowd.length;
   }
+  const fans = new THREE.Mesh(fanGeo, new THREE.ShaderMaterial({
+    uniforms: { uTime: fanTime, uRed: redMood, uBlue: blueMood, uWave: wave, uFans: { value: null }, uMask: { value: null } }, alphaToCoverage: true,
+    vertexShader: `
+      attribute vec4 seat, who; attribute vec3 tint; varying vec2 vAt; varying vec3 vTint; varying float vShade;
+      uniform float uTime, uRed, uBlue, uWave;
+      void main() {
+        float seed = who.y, team = who.z, mood = team > .5 ? uRed : team < -.5 ? uBlue : max(uRed, uBlue) * .6;
+        float along = seat.z < -13. ? .5 + seat.x / 60. : seat.x < 0. ? .35 - (seat.z + 13.) / 75. : .65 + (seat.z + 13.) / 75.;
+        float ola = uWave < 0. ? 0. : exp(-pow((along - uWave) * 16., 2.));
+        float up = clamp(max(mood * (.75 + .5 * fract(seed * 7.)), ola), 0., 1.), beat = uTime * (6. + 3. * fract(seed * 3.)) + seed * 40.;
+        float turnOf = fract(seed * 13. + floor(uTime / 5. + seed * 5.) * .37), pose;
+        if (up > .45) pose = 6. + mod(floor(beat), 4.);                                                  // arms up
+        else if (mood < -.4) pose = fract(seed * 17.) < .55 ? 10. : 11.;                                 // gutted
+        else if (up > .12 || turnOf > .66) pose = 3. + abs(mod(floor(beat * 1.6), 4.) - 2.);             // clapping
+        else pose = turnOf < .34 ? 0. : turnOf < .5 ? 1. : 2.;
+        vec3 to = cameraPosition - seat.xyz; float a = atan(to.x, to.z) - seat.w; a = mod(a + 3.14159, 6.28318) - 3.14159;
+        float view = abs(a) < .3 ? 0. : abs(a) < .92 ? 1. : 2., flip = a > 0. ? -1. : 1.;
+        float cell = floor(who.x + .5) * 36. + pose * 3. + view;
+        vec2 inCell = vec2(.5 + (uv.x - .5) * flip, uv.y) * .985 + .0075;
+        vAt = vec2((mod(cell, 21.) + inCell.x) / 21., 1. - (floor(cell / 21.) + 1. - inCell.y) / 14.);
+        vTint = tint; vShade = .82 + .3 * fract(seed * 29.);
+        vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), tall = normalize(vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]) + vec3(0., .6, 0.));
+        vec3 p = seat.xyz + (right * position.x * 1.48 + tall * position.y * 2.22) * who.w * 1.04;
+        p += right * sin(uTime * 1.3 + seed * 30.) * .035 * position.y;
+        p.y += max(mood, 0.) * abs(sin(beat * .7)) * .22 * step(.45, up);                                // jumping
+        gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
+      }`,
+    fragmentShader: `
+      uniform sampler2D uFans, uMask; varying vec2 vAt; varying vec3 vTint; varying float vShade;
+      void main() {
+        vec4 c = texture2D(uFans, vAt); if (c.a < .3) discard;
+        gl_FragColor = vec4(c.rgb * mix(vec3(1.), vTint, texture2D(uMask, vAt).g) * vShade, c.a);
+        #include <encodings_fragment>
+      }`
+  }));
+  fans.frustumCulled = false; scene.add(fans);
   // Big flags waving in the stands
   const flags = [-1, 1].flatMap(s => [-11, -5.5, 0, 5].map((z, i) => ({ s, x: s * (9.9 + (i % 2) * 3.15), z, y: 2.4 + (i % 2) * 2.25, color: s < 0 ? '#d92332' : '#1f5fd0' })))
     .concat([-6, -2, 2, 6].map((x, i) => ({ s: 0, x, z: -16.7 - (i % 2) * 2.1, y: 3.1 + (i % 2) * 1.5, color: x < 0 ? '#d92332' : '#1f5fd0' })))
@@ -973,142 +959,119 @@ if (renderer) {
     flags.forEach(({ g, i, team }) => { const m = Math.max(0, team > 0 ? redMood.value : blueMood.value); g.rotation.z = Math.sin(fanTime.value * (1.6 + m * 3) + i * 2) * (.18 + m * .3); });
   }
 
-  // ---- Players: about 2 m tall, facing -z, with bending knees and elbows ----
-  const soft = (color, shine = 8) => new THREE.MeshPhongMaterial({ color, shininess: shine, specular: '#2a2a2a' });
-  const limb = (r, len) => new THREE.CapsuleGeometry(r, len, 6, 14);
-  const taper = (a, b, h) => new THREE.CylinderGeometry(a, b, h, 18);
-  const ballGeo = r => new THREE.SphereGeometry(r, 22, 16);
-  const joint = (x, y, z, to) => { const o = new THREE.Group(); o.position.set(x, y, z); to.add(o); return o; };
-  const drawShirt = (c, color, trim, number) => {
-    c.fillStyle = color; c.fillRect(0, 0, 1024, 512);
-    c.fillStyle = trim; c.fillRect(244, 0, 14, 512); c.fillRect(766, 0, 14, 512); // side stripes
-    c.fillStyle = '#00000012';                                                     // folds in the cloth
-    for (const [x, w] of [[40, 26], [150, 18], [330, 22], [420, 14], [600, 16], [690, 24], [860, 20], [970, 16]])
-      { c.beginPath(); c.moveTo(x, 512); c.quadraticCurveTo(x + w * 2, 360, x + w, 210); c.quadraticCurveTo(x + w * 3, 380, x + w * 1.6, 512); c.fill(); }
-    c.fillStyle = '#fff'; c.textAlign = 'center'; c.font = '900 230px Rubik, Arial, sans-serif';
-    c.fillText(number, 512, 330);                                                  // on the back
-    c.font = '900 80px Rubik, Arial, sans-serif'; c.fillText(number, 90, 200);     // small, on the chest
-  };
-
-  // Join the parts that move together and share a colour, so phones have far less to draw.
-  function join(group) {
-    const sets = new Map();
-    for (const c of [...group.children]) {
-      if (!c.isMesh) { join(c); continue; }
-      if (!sets.has(c.material)) sets.set(c.material, []);
-      sets.get(c.material).push(c);
-    }
-    for (const [m, list] of sets) {
-      if (list.length < 2) continue;
-      const out = { position: [], normal: [], uv: [] };
-      for (const c of list) {
-        c.updateMatrix();
-        const g = c.geometry.toNonIndexed().applyMatrix4(c.matrix);
-        for (const n in out) for (const v of g.attributes[n].array) out[n].push(v);
-        group.remove(c); c.geometry.dispose(); g.dispose();
-      }
-      const g = new THREE.BufferGeometry();
-      for (const n in out) g.setAttribute(n, new THREE.Float32BufferAttribute(out[n], n === 'uv' ? 2 : 3));
-      add(g, m, 0, 0, 0, group);
-    }
+  // ---- Players: real body shapes (people.js) moved by a skeleton ----
+  const PACK = window.PEOPLE, raw = Uint8Array.from(atob(PACK.data), c => c.charCodeAt(0)).buffer; PACK.data = '';
+  const BONE = Object.fromEntries(PACK.bones.map((n, i) => [n, i])), pics = {}, Q = (...a) => new THREE.Quaternion(...a), V3 = (...a) => new THREE.Vector3(...a);
+  const loaded = Promise.all(Object.entries(PACK.pics).map(([n, src]) => new Promise(done => {
+    const im = pics[n] = new Image(); im.onload = im.onerror = done; im.src = src;
+  })));
+  const texture = (n, color = true) => { const t = new THREE.Texture(pics[n]); t.anisotropy = 4; if (color) t.encoding = THREE.sRGBEncoding; loaded.then(() => { t.needsUpdate = true; }); return t; };
+  const once = {}, shared = (n, color) => once[n] = once[n] || texture(n, color);
+  const clips = {};
+  for (const [n, c] of Object.entries(PACK.clips)) {
+    const q = new Int16Array(raw, c.q, c.n * PACK.bones.length * 4);
+    clips[n] = { n: c.n, y: c.y, q: PACK.bones.map((_, b) => Array.from({ length: c.n }, (_, f) => { const i = (f * PACK.bones.length + b) * 4; return Q(q[i], q[i + 1], q[i + 2], q[i + 3]).normalize(); })) };
   }
-
-  function person(o) {
-    const g = new THREE.Group(), body = joint(0, 0, 0, g), S = mat(o.shirt), T = mat(o.trim), K = soft(o.skin, 18), H = soft(o.hair, 4), P = mat(o.shorts);
-    let ink; const cloth = new THREE.MeshLambertMaterial({ map: paint(1024, 512, c => { ink = c; drawShirt(c, o.shirt, o.trim, o.number); }) });
-    const kit = (shirt, shorts) => { S.color.set(shirt); P.color.set(shorts); drawShirt(ink, shirt, o.trim, o.number); cloth.map.needsUpdate = true; };
+  const shapes = PACK.pieces.map(p => {
+    const uv = new THREE.BufferAttribute(new Uint16Array(raw, p.uv, p.v * 2), 2, true), index = new THREE.BufferAttribute(new Uint16Array(raw, p.f, p.t * 3), 1);
+    const si = new THREE.BufferAttribute(new Uint8Array(raw, p.si, p.v * 4), 4), sw = new THREE.BufferAttribute(new Uint8Array(raw, p.sw, p.v * 4), 4, true), src = new Uint16Array(raw, p.src, p.v);
+    const make = who => {
+      const g = new THREE.BufferGeometry(), at = new Int16Array(raw, p.pos[p.who.indexOf(who)], p.v * 3), xyz = new Float32Array(p.v * 3), [lo, hi] = PACK.range;
+      for (let i = 0; i < xyz.length; i++) xyz[i] = lo + (at[i] + 32768) / 65535 * (hi - lo);
+      // Smooth shading that does not break where the picture is cut
+      const n = new Float32Array(p.v * 3), sum = new Float32Array(p.v * 3), a = V3(), b = V3(), c = V3(), f = index.array;
+      for (let i = 0; i < f.length; i += 3) {
+        a.fromArray(xyz, f[i] * 3); b.fromArray(xyz, f[i + 1] * 3).sub(a); c.fromArray(xyz, f[i + 2] * 3).sub(a); b.cross(c);
+        for (let j = 0; j < 3; j++) { const s = src[f[i + j]] * 3; sum[s] += b.x; sum[s + 1] += b.y; sum[s + 2] += b.z; }
+      }
+      for (let i = 0; i < p.v; i++) a.fromArray(sum, src[i] * 3).normalize().toArray(n, i * 3);
+      g.setAttribute('position', new THREE.BufferAttribute(xyz, 3)); g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); g.setAttribute('uv', uv);
+      g.setAttribute('skinIndex', si); g.setAttribute('skinWeight', sw); g.setIndex(index); return g;
+    };
+    return { ...p, make };
+  });
+  const real = (color, more) => new THREE.MeshStandardMaterial({ color, roughness: .85, metalness: 0, ...more });
+  // The shirt: colour, trim, numbers and the shadows of the folds
+  function drawShirt(c, color, trim, number) {
+    const S = c.canvas.width, half = pics.trim, dye = document.createElement('canvas'); dye.width = dye.height = 512;
+    const d = dye.getContext('2d'); d.fillStyle = trim; d.fillRect(0, 0, 512, 512); d.globalCompositeOperation = 'destination-in'; d.drawImage(half, 0, 0, 512, 512);
+    c.globalCompositeOperation = 'source-over'; c.fillStyle = color; c.fillRect(0, 0, S, S); c.drawImage(dye, 0, 0, S, S);
+    if (number) {
+      c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      for (const [[u, v, unit], size] of [[PACK.back, 2.5], [PACK.chest, .95]]) { c.font = `900 ${size * unit * S * 1.35}px Rubik, Arial, sans-serif`; c.fillText(number, u * S, (1 - v) * S); }
+    }
+    c.globalCompositeOperation = 'multiply'; c.drawImage(pics.shade, 0, 0, S, S);
+  }
+  function person(o, who) {
+    const g = new THREE.Group(), S = 1.13 * (o.tall || 1);                          // a little larger than life, to be easy to see
+    const bones = PACK.bones.map((n, i) => {
+      const b = new THREE.Bone(), p = PACK.parent[i], at = PACK.joints[who][i], from = p < 0 ? [0, 0, 0] : PACK.joints[who][p];
+      b.position.set(at[0] - from[0], at[1] - from[1], at[2] - from[2]); b.rest = b.position.clone(); return b;
+    });
+    PACK.parent.forEach((p, i) => { if (p >= 0) bones[p].add(bones[i]); });
+    const rig = new THREE.Group(); rig.scale.setScalar(S); rig.add(bones[0]); g.add(rig); g.updateMatrixWorld(true);
+    const skeleton = new THREE.Skeleton(bones), ink = document.createElement('canvas').getContext('2d'); ink.canvas.width = ink.canvas.height = 1024;
+    const face = new THREE.CanvasTexture(ink.canvas); face.encoding = THREE.sRGBEncoding; face.anisotropy = 8;
+    const inkS = document.createElement('canvas').getContext('2d'); inkS.canvas.width = inkS.canvas.height = 512;
+    const faceS = new THREE.CanvasTexture(inkS.canvas); faceS.encoding = THREE.sRGBEncoding;
+    const folds = { normalMap: shared('cloth', false), normalScale: new THREE.Vector2(1.1, 1.1) };
+    const skin = real(o.tint || '#fff', { map: shared(o.skin), roughness: .62 }), sock = real(o.shirt), hairs = { map: shared(o.style || 'short02'), alphaTest: .2, alphaToCoverage: true, side: THREE.DoubleSide, roughness: .7 };
+    const look = {
+      skin, arms: skin, sleeve: sock, glove: real('#f4f6f8', { roughness: .6 }), sock,
+      shirt: real('#fff', { map: face, ...folds }), shorts: real('#fff', { map: faceS, ...folds, side: THREE.DoubleSide }),
+      shoe: real(o.boots || '#fff', { map: shared('shoe'), roughness: .5 }), eyes: real('#fff', { map: shared('eye'), roughness: .15 }),
+      brow: real(o.hair || '#fff', { map: shared('brow'), transparent: true, depthWrite: false }), hair: real(o.hair || '#fff', hairs)
+    };
+    for (const p of shapes) if (p.who.includes(who)) {
+      const m = new THREE.SkinnedMesh(p.make(who), look[p.n.split('-')[0]]); m.castShadow = !/eyes|brow/.test(p.n); m.receiveShadow = true; m.frustumCulled = false;
+      rig.add(m); m.bind(skeleton, rig.matrixWorld);
+    }
+    const kit = (shirt, shorts) => loaded.then(() => {
+      sock.color.set(shirt); drawShirt(ink, shirt, o.trim, o.number); face.needsUpdate = true;
+      drawShirt(inkS, shorts, shirt === shorts ? o.trim : shirt, ''); faceS.needsUpdate = true;
+    });
+    kit(o.shirt, o.shorts);
     g.rotation.order = 'YXZ';
-    const hip = 1.0, legs = [], arms = [];
-    // Legs: thigh, knee, shin, sock and boot
-    for (const s of [-1, 1]) {
-      const thigh = joint(s * .115, hip, 0, body);
-      add(limb(.088, .3), K, 0, -.24, 0, thigh);
-      add(taper(.115, .145, .36), P, 0, -.13, 0, thigh);
-      const shin = joint(0, -.47, 0, thigh);
-      add(ballGeo(.08), K, 0, 0, -.012, shin);
-      add(limb(.06, .16), K, 0, -.13, 0, shin);
-      add(taper(.084, .06, .38), S, 0, -.275, .008, shin);         // sock, fuller at the calf
-      add(taper(.086, .084, .04), T, 0, -.09, .01, shin);
-      const boot = add(limb(.056, .17), soft('#1b1b22', 60), 0, -.475, -.075, shin);
-      boot.rotation.x = Math.PI / 2; boot.scale.set(1, 1, .85);
-      add(box(.1, .025, .27), mat('#f4f4f4'), 0, -.52, -.075, shin);
-      legs.push({ thigh, shin, s });
-    }
-    add(ballGeo(.19), P, 0, hip + .02, 0, body).scale.set(1.12, .72, .82);
-    // Torso, turned like a vase and flattened front to back
-    const shape = [[.185, 0], [.192, .08], [.185, .2], [.205, .34], [.232, .46], [.235, .54], [.205, .61], [.13, .655], [.075, .67]].map(p => new THREE.Vector2(...p));
-    const chest = joint(0, hip + .03, 0, body);
-    add(new THREE.LatheGeometry(shape, 36, Math.PI), cloth, 0, 0, 0, chest).scale.z = .66;
-    const collar = add(new THREE.TorusGeometry(.082, .017, 8, 24), T, 0, .655, -.005, chest); collar.rotation.x = Math.PI / 2 - .12;
-    // Arms: shoulder, sleeve, elbow and hand
-    for (const s of [-1, 1]) {
-      const arm = joint(s * .235, .545, 0, chest), long = o.keeper;
-      add(ballGeo(.088), S, 0, 0, 0, arm);
-      add(limb(.055, .24), long ? S : K, 0, -.17, 0, arm);
-      add(taper(.084, .088, .22), S, 0, -.12, 0, arm); add(taper(.09, .09, .025), T, 0, -.235, 0, arm);
-      const fore = joint(0, -.33, 0, arm);
-      add(ballGeo(.056), long ? S : K, 0, 0, 0, fore);
-      add(taper(.055, .036, .32), long ? S : K, 0, -.165, 0, fore);
-      const hand = joint(0, -.335, 0, fore), M = long ? soft('#ffd23f') : K, big = long ? 1.55 : 1;
-      hand.scale.setScalar(big);
-      add(ballGeo(.05), M, 0, -.02, 0, hand).scale.set(.55, 1.05, .95);
-      for (let i = 0; i < 4; i++) add(limb(.0125, .06), M, 0, -.095 + Math.abs(i - 1.4) * .008, -.036 + i * .024, hand);
-      const thumb = add(limb(.014, .045), M, 0, -.03, -.055, hand); thumb.rotation.x = .7;
-      if (long) add(taper(.045, .04, .05), mat('#ffffff'), 0, .035, 0, hand);
-      arms.push({ arm, fore, s });
-    }
-    // Head: skull, jaw, ears and face
-    const head = joint(0, .67, 0, chest);
-    add(taper(.062, .075, .16), K, 0, .04, .005, head);
-    const face = joint(0, .235, -.012, head);
-    add(ballGeo(.14), K, 0, .02, 0, face).scale.set(.85, 1.02, .96);
-    add(ballGeo(.105), K, 0, -.075, -.022, face).scale.set(.86, .82, .92);
-    const nose = add(new THREE.ConeGeometry(.02, .06, 10), K, 0, -.012, -.138, face); nose.rotation.x = .32;
-    add(ballGeo(.019), K, 0, -.035, -.14, face);
-    add(limb(.0085, .042), soft(o.lips), 0, -.083, -.115, face).rotation.z = Math.PI / 2;
-    for (const s of [-1, 1]) {
-      add(ballGeo(.03), K, s * .12, -.005, .01, face).scale.set(.45, 1, .75);
-      add(ballGeo(.02), soft('#ffffff', 60), s * .045, .018, -.116, face).scale.set(1.15, .75, .7);
-      add(ballGeo(.0105), soft('#2a1a10', 90), s * .044, .018, -.129, face).scale.z = .5;
-      const brow = add(limb(.0075, .036), H, s * .047, .052, -.121, face); brow.rotation.z = Math.PI / 2 - s * .12;
-    }
-    if (o.style === 'curly') {
-      for (let i = 0; i < 90; i++) {                                // many small curls
-        const u = (i * 2.39996) % (Math.PI * 2), q = 1 - i / 90 * .98, r = Math.sqrt(1 - q * q);
-        const x = Math.cos(u) * r, z = Math.sin(u) * r;
-        if (z < -.45 && q < .55) continue;
-        add(new THREE.SphereGeometry(.031, 7, 6), H, x * .122, .035 + q * .135, .006 + z * .134, face);
-      }
-    } else {
-      const cap = add(new THREE.SphereGeometry(.149, 26, 16, 0, Math.PI * 2, 0, Math.PI * .5), H, 0, .035, .012, face);
-      cap.scale.set(.87, 1, .97); cap.rotation.x = .3;               // hairline is higher at the front
-      add(ballGeo(.125), H, 0, .005, .034, face).scale.set(.93, .98, .92);
-      for (let i = 0; i < 70; i++) {                                // locks of hair, combed back
-        const u = i * 2.39996, q = 1 - i / 70 * .8, r = Math.sqrt(1 - q * q), x = Math.sin(u) * r, z = Math.cos(u) * r;
-        if (z < -.62 && q < .62) continue;
-        const l = add(new THREE.SphereGeometry(.03, 7, 6), H, x * .126, .045 + q * .134, .008 + z * .138, face);
-        l.scale.set(.75, .6, 1.7); l.lookAt(l.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(x * .5, -r * .8, 1)));
-      }
-      if (o.style === 'swept') { const q = add(ballGeo(.075), H, .02, .135, -.075, face); q.scale.set(1.35, .5, .85); q.rotation.z = -.15; }
-      if (o.style === 'bun') add(ballGeo(.055), H, 0, .12, .135, face);
-    }
-    if (o.beard) add(ballGeo(.106), H, 0, -.088, -.017, face).scale.set(.87, .76, .9);
-    join(g);
-    g.scale.setScalar(1.09);
-    const ice = add(box(.95, 2.15, .75), new THREE.MeshPhongMaterial({ color: '#a8ecff', transparent: true, opacity: .55, shininess: 90 }), 0, 1.07, 0, g, false);
-    ice.visible = false;
-    scene.add(g);
-    return { g, kit, ice, size: 1, body, chest, head, legs, arms, keeper: o.keeper, run: Math.random() * 6, amp: 0, side: 0, turn: 0, dive: 0, lean: 0, was: 0, mood: 0, seed: Math.random() * 6 };
+    // How far each limb is from hanging straight down when the skeleton is at rest
+    const J = PACK.joints[who].map(a => V3(...a)), fix = {}, down = V3(0, -1, 0);
+    for (const s of ['Left', 'Right']) for (const [b, c] of [['Arm', 'ForeArm'], ['ForeArm', 'Hand'], ['UpLeg', 'Leg'], ['Leg', 'Foot']])
+      fix[s + b] = Q().setFromUnitVectors(J[BONE[s + c]].clone().sub(J[BONE[s + b]]).normalize(), down);
+    return { who, kick: 0, g, rig, bones, kit, fix, S, size: 1, keeper: o.keeper, run: Math.random() * 6, amp: 0, side: 0, turn: 0, dive: 0, lean: 0, was: 0, mood: 0, seed: Math.random() * 6, now: null, hit: 9 };
   }
-  const RED = { shirt: '#d92332', shorts: '#ffffff', trim: '#ffffff' }, BLUE = { shirt: '#1f5fd0', shorts: '#14213d', trim: '#ffffff' };
-  const red = person({ ...RED, number: 1, keeper: true, skin: '#c68a5e', hair: '#21140d', lips: '#9c5a48', style: 'swept' });
-  const blue = person({ ...BLUE, number: 1, keeper: true, skin: '#eebd98', hair: '#8c4a1f', lips: '#b96a5c', style: 'short', beard: true });
-  const team = [
-    { ...RED, number: 9, skin: '#eebd98', hair: '#5b3a1e', lips: '#b96a5c', style: 'short' },
-    { ...RED, number: 10, skin: '#7d4e33', hair: '#15100d', lips: '#5f3328', style: 'curly' },
-    { ...BLUE, number: 7, skin: '#c68a5e', hair: '#1d1410', lips: '#9c5a48', style: 'bun' },
-    { ...BLUE, number: 11, skin: '#5a3825', hair: '#120e0c', lips: '#47261e', style: 'short' }
-  ].map(person);
+  const euler = new THREE.Euler(0, 0, 0, 'XYZ'), turnTo = (x, y, z) => Q().setFromEuler(euler.set(x, y, z));
+  // Turn joint angles into bone rotations. legs: [thigh, knee, out, ankle], arms: [forward, out, elbow, twist], spine and head: [bow, turn, tilt]
+  function figure(k, { L, Rr, A, B, spine, head, hips = [0, 0, 0] }) {
+    const out = [], set = (n, q) => { out[BONE[n]] = q; }, f = k.fix;
+    set('Hips', turnTo(...hips));
+    const third = turnTo(spine[0] / 3, spine[1] / 3, spine[2] / 3); set('LowerBack', third); set('Spine', third); set('Spine1', third);
+    const nod = turnTo(head[0] * .4, head[1] * .4, head[2] * .4); set('Neck', nod); set('Head', turnTo(head[0] * .6, head[1] * .6, head[2] * .6));
+    for (const [n, s, leg, arm] of [['Left', -1, L, A], ['Right', 1, Rr, B]]) {
+      const up = f[n + 'UpLeg'], low = f[n + 'Leg'], ua = f[n + 'Arm'], fa = f[n + 'ForeArm'];
+      set(n + 'UpLeg', turnTo(leg[0], 0, s * leg[2]).multiply(up)); set(n + 'Leg', up.clone().invert().multiply(turnTo(-leg[1], 0, 0)).multiply(low));
+      set(n + 'Foot', low.clone().invert().multiply(turnTo(leg[3] === undefined ? clamp(leg[1] - leg[0], -.5, .5) : leg[3], 0, 0))); set(n + 'ToeBase', Q());
+      const lift = clamp((Math.max(arm[1], arm[0]) - .9) * .28, 0, .5);  // a raised arm lifts the shoulder too
+      const sh = turnTo(0, 0, s * lift); set(n + 'Shoulder', sh);
+      set(n + 'Arm', sh.clone().invert().multiply(turnTo(arm[0], arm[4] || 0, s * arm[1])).multiply(ua)); set(n + 'ForeArm', ua.clone().invert().multiply(turnTo(arm[2], 0, s * arm[3])).multiply(fa));
+      set(n + 'Hand', Q());
+    }
+    return out;
+  }
+  const sample = (c, t, b, to) => { const x = c.n * (t - Math.floor(t)), i = Math.floor(x); return to.copy(c.q[b][i]).slerp(c.q[b][(i + 1) % c.n], x - i); };
+  const upTo = (c, t, b, to) => { const x = clamp(t, 0, 1) * (c.n - 1), i = Math.min(Math.floor(x), c.n - 2); return to.copy(c.q[b][i]).slerp(c.q[b][i + 1], x - i); };
+  const RED = { shirt: '#d0101f', shorts: '#ffffff', trim: '#ffffff' }, BLUE = { shirt: '#1450c8', shorts: '#101c36', trim: '#ffffff' };
+  const [red, blue, ...team] = [
+    { ...RED, number: 1, keeper: true, skin: 'tan', tint: '#e6c3a4', style: 'short02', hair: '#5a463a' },
+    { ...BLUE, number: 1, keeper: true, skin: 'light', style: 'short02', hair: '#d8a26a' },
+    { ...RED, number: 9, skin: 'light', tint: '#fff0e4', style: 'short01', hair: '#8a6248' },
+    { ...RED, number: 10, skin: 'dark', style: 'afro01' },
+    { ...BLUE, number: 7, skin: 'light', tint: '#f4dcc0', style: 'short04', tall: 1.06 },
+    { ...BLUE, number: 11, skin: 'dark', tint: '#ffe2cc' }
+  ].map((o, i) => {
+    const k = person(o, i), ice = k.ice = add(box(1, 2.2, .8), new THREE.MeshPhongMaterial({ color: '#a8ecff', transparent: true, opacity: .45, shininess: 90 }), 0, 1.1, 0, k.g, false);
+    ice.visible = false; scene.add(k.g); return k;
+  });
+  const taper = (a, b, h) => new THREE.CylinderGeometry(a, b, h, 18);
+  { const f = fans.material.uniforms; f.uFans.value = texture('fans'); f.uMask.value = texture('mask', false); }
 
   // Ball: dark patches at the 12 corners of an icosahedron
   const f = (1 + Math.sqrt(5)) / 2, n = Math.hypot(1, f), corners = [];
@@ -1191,77 +1154,93 @@ if (renderer) {
   }
   addEventListener('resize', fit); fit();
 
-  const DANCES = 4;
+  const DANCES = 4, tmpQ = Q(), tmpR = Q(), tmpV = V3(), ONE = Q();
+  const smooth = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
   function pose(k, p, dt, i) {
     const v = Math.hypot(p.vx, p.vz), front = -p.vz * p.side, side = p.vx * p.side; // as the player sees it
-    const soft = r => 1 - Math.exp(-dt * r), ease = soft(12), quick = soft(32);
-    const sprint = clamp((v - 1.5) / 3.5, 0, 1), wide = k.keeper ? 1 - sprint * .85 : 0;
-    const joy = party === p.side, gutted = party === -p.side && !joy, now = seconds + k.seed;
-    k.run += dt * (v > .3 ? 5 + v * 1.25 : 0);
+    const soft = r => 1 - Math.exp(-dt * r), ease = soft(12);
+    const sprint = clamp((v - 1.5) / 3.5, 0, 1), keep = k.keeper ? 1 : 0;
+    const joy = party === p.side, gutted = party === -p.side && !joy, now = seconds + k.seed, back = front < -1.5 && Math.abs(side) < -front;
+    k.run += dt * (v > .3 ? 4 + v * .95 : 0) * (back ? -1 : 1);     // running backwards plays the steps in reverse
     k.amp += ((v > .3 ? clamp(.3 + v / 7, 0, 1) : 0) - k.amp) * ease; k.side += (clamp(side / 8, -1, 1) - k.side) * ease;
     k.lean += (clamp((front - k.was) / Math.max(dt, .008) * .006, -.3, .3) - k.lean) * soft(8); k.was = front; // lean into starts and stops
     // Everyone turns the way they run. Standing still, they watch the ball.
     const dx = ball.x - p.x, dz = ball.z - p.z, face = p.side > 0 ? Math.atan2(-dx, -dz) : Math.atan2(dx, dz);
     const run = Math.atan2(-side, Math.max(front, .8)), look = clamp(face, -.6, .6);
-    k.turn += ((joy && v < 1 ? Math.sin(now * 1.3) * .8 : look + (clamp(run, -1.2, 1.2) - look) * sprint) - k.turn) * ease;
-    const twist = k.keeper ? (look - k.turn) * .75 : 0;           // a keeper's chest stays towards the ball
-    p.kick = Math.max(0, p.kick - dt * 3.2);
-    const swing = Math.sin(p.kick * Math.PI), breath = Math.sin(now * 2.2) * .012, a = k.amp, crouch = wide * (joy || gutted ? 0 : .38);
+    k.turn += ((joy && v < 1 ? Math.sin(now * 1.3) * .8 : look + (clamp(run, -1.3, 1.3) - look) * sprint) - k.turn) * ease;
+    if (p.kick > k.kick + .3) k.hit = 0;                           // a new kick
+    p.kick = Math.max(0, p.kick - dt * 3.2); k.kick = p.kick; k.hit += dt;
 
     // Diving saves, at full stretch for penalties
     const near = k.keeper && !inNet && !holder && state === 'playing' && -ball.vz * p.side < -13 && Math.abs(dz) < 5 && Math.abs(dx) > .8;
     const far = mode === 'pens' && k.keeper && !holder && flight < 1.2 && state === 'playing' ? k.side * 1.05 : near ? clamp(dx * p.side * .3, -.8, .8) : 0;
     k.dive += (far - k.dive) * soft(far ? 14 : 5);                // quick to dive, slower to get up
-    const dive = Math.abs(k.dive);
+    const dive = Math.abs(k.dive), away = Math.sign(k.dive), save = smooth(dive / .5);
+    const alert = keep && state === 'playing' && !holder && ball.vz * p.side > 4 && Math.abs(dz) < 7 ? 1 : 0; k.reach = (k.reach || 0) + (alert - (k.reach || 0)) * soft(9);
 
-    k.size += (sizeOf(p) - k.size) * ease; k.g.scale.setScalar(1.09 * k.size); k.ice.visible = frozen(p.side);
+    k.size += (sizeOf(p) - k.size) * ease; k.g.scale.setScalar(k.size); k.ice.visible = frozen(p.side);
     k.g.position.set(p.x, dive * .25, p.z);
-    k.g.rotation.set(-clamp(front * .014, -.12, .16) - k.lean, (p.side < 0 ? Math.PI : 0) + k.turn, -k.side * .12 - k.dive);
+    k.g.rotation.set(-k.lean * .6, (p.side < 0 ? Math.PI : 0) + k.turn, -k.side * .1 * sprint - k.dive);
 
-    // Work out a pose: L and R are [thigh, knee, leg out], arms are [forward, out, elbow forward, elbow in or out]
-    let hop = Math.abs(Math.sin(k.run)) * a * .045, sink = 0, bow = -.05 - wide * .16 - a * .1, nod = .04 + wide * .14, sway = 0;
+    // The pose from joint angles: standing ready, a keeper's side steps, saves and celebrations
+    const breath = Math.sin(now * 2.2) * .012, a = k.amp, c = joy || gutted ? 0 : keep ? .62 : .22, shift = Math.sin(now * .9) * (1 - a) * .05;
+    let hop = 0, bow = -.05 - c * .42, nod = -.06, turn = 0, sway = shift, hips = [0, 0, -shift * .8], watch = true;
     const leg = s => {
-      const t = k.run + (s > 0 ? Math.PI : 0), kick = s > 0 ? swing : 0;
-      const up = Math.sin(t) * a * (.8 - wide * .3) + a * .12 + crouch * .8 + .05, bend = .1 + crouch * 1.7 + a * (.15 + Math.max(0, Math.cos(t)) * 1.4);
-      return [up + kick * 1.25 - dive * s * Math.sign(k.dive) * .5, bend * (1 - kick) + (s < 0 ? swing * .35 : 0) + dive * .5, .05 + wide * (.2 + a * .22 * Math.sin(t)) + kick * .1];
+      const t = k.run + (s > 0 ? Math.PI : 0), lift = Math.max(0, Math.sin(t)) * a * keep;
+      return [.06 + c * .75 + lift * .5 + save * (s === away ? .7 : -.1), .1 + c * 1.35 + lift * .7 + save * (s === away ? .8 : -.35), .07 + c * .22 + a * keep * .16 * Math.cos(t) * s + s * shift];
     };
-    const arm = s => {
-      const t = k.run + (s > 0 ? 0 : Math.PI);
-      if (k.keeper) return [.12 + Math.sin(t) * a * .3, 1.38 - sprint * .2 + breath * 3 + swing * .25 + (dive * 1.1 * (s * k.dive < 0 ? 1 : .8)), .18 + sprint * .35, .1];
-      return [Math.sin(t) * a * .95 + (s < 0 ? swing * .7 : -swing * .6), .16 + breath + swing * (s < 0 ? .9 : .5), .22 + a * 1.25, 0];
-    };
+    const arm = s => keep
+      ? [.5 - k.reach * .15 + breath * 2, .42 + k.reach * .75 + save * 1.35, (1.05 - k.reach * .75) * (1 - save * .7), 0]
+      : [.08 + breath * 2, .17 + c * .3 + breath, .32 + c * 1.1, -.15];
     let L = leg(-1), Rr = leg(1), A = arm(-1), B = arm(1);
-    if (v < .5 && !k.keeper && !joy && !gutted) {                 // shifting weight while waiting
-      sway = Math.sin(now * .9) * .05; L[1] += .12 + sway * 2; Rr[1] += .12 - sway * 2;
-    }
-    if (p === holder) { Rr = [.42, .75 + Math.sin(now * 5) * .08, .06]; A[1] = B[1] = .45; nod = .3; } // foot ready on the ball
+    if (p === holder) { L = [.16, .3, .12]; Rr = [.62, .95 + Math.sin(now * 5) * .05, .06, -.1]; A = [-.1, .5, .5, 0]; B = [.15, .42, .5, 0]; bow = -.12; nod = -.35; } // foot on the ball
+    let dance = -1;
     if (joy) {
-      const dance = v > 1 ? 0 : 1 + (i + us + them) % (DANCES - 1);
-      if (dance === 0) { A = [.1, 1.55, .1, 0]; B = [.1, 1.55, .1, 0]; sway = Math.sin(now * 5) * .18; nod = -.1; }           // aeroplane run
+      dance = v > 1 ? 0 : 1 + (i + us + them) % (DANCES - 1); watch = false; nod = .12;
+      if (dance === 0) { A = [-.1, 1.5, .12, 0]; B = [-.1, 1.5, .12, 0]; sway = Math.sin(now * 5) * .16; }                    // aeroplane run
       if (dance === 1) {                                                                                                   // jumping, arms up
-        const j = Math.abs(Math.sin(now * 5.5)); hop = j * .42; L = [.25 * (1 - j), .5 * (1 - j) + .1, .12]; Rr = [...L];
-        A = B = [.1, 2.75 + Math.sin(now * 11) * .15, .2, 0]; nod = -.25; bow = .05;
+        const j = Math.abs(Math.sin(now * 5.2)); hop = j * .4; L = [.35 * (1 - j) + .05, .75 * (1 - j) + .12, .1, j * -.5]; Rr = [L[0] * .7, L[1], .1, j * -.5];
+        A = B = [.25, 2.55 + Math.sin(now * 10.4) * .12, .45, 0]; nod = .25; bow = .04;
       }
-      if (dance === 2) { sink = .5; L = Rr = [.12, 1.72, .2]; A = B = [-.2, 1.75 + Math.sin(now * 6) * .12, .2, .2]; bow = .32; nod = -.3; } // knee slide
-      if (dance === 3) { const q = Math.sin(now * 9); B = [2.5 + q * .35, .15, 1.1 - q * .5, 0]; A = [.2, .7, .3, -1.5]; hop = Math.max(0, q) * .1; nod = -.1; } // fist pump
+      if (dance === 2) { L = Rr = [.1, 1.85, .22, -.7]; A = B = [-.25, 1.7 + Math.sin(now * 6) * .1, .25, 0]; bow = .22; nod = .3; }  // knee slide
+      if (dance === 3) { const q = Math.sin(now * 9); L = [.3, .5, .12]; Rr = [-.12, .25, .12]; B = [2.35 + q * .3, .2, .9 - q * .5, 0]; A = [.35, .35, 1.5, 0]; hop = Math.max(0, q) * .07; bow = -.1; turn = q * .12; } // fist pump
     } else if (gutted && v < 1.5) {
-      nod = .5; bow = -.16;
-      if (i % 2) A = B = [.1, 2.62 + breath * 4, .1, 1.95];         // hands on head
-      else A = B = [-.15, .78, .1, -1.6];                         // hands on hips
+      watch = false; L = [.02, .05, .1]; Rr = [.08, .16, .1];
+      if (i % 2) { A = B = [.55, 2.05, .4, 1.75]; nod = -.3; bow = -.08; }       // hands on head
+      else { A = B = [-.35, .72, .35, -1.35]; nod = -.5; bow = -.1; }          // hands on hips
     }
-    const to = (o, x, y, z, e = quick) => { o.rotation.x += (x - o.rotation.x) * e; o.rotation.y += (y - o.rotation.y) * e; o.rotation.z += (z - o.rotation.z) * e; };
-    k.legs.forEach(({ thigh, shin, s }) => { const q = s < 0 ? L : Rr; to(thigh, q[0], 0, s * q[2]); to(shin, -q[1], 0, 0); });
-    k.arms.forEach(({ arm, fore, s }) => { const q = s < 0 ? A : B; to(arm, q[0], 0, s * q[1]); to(fore, q[2], 0, s * q[3]); });
-    to(k.chest, bow + swing * .2, Math.sin(k.run) * a * .2 + twist - swing * .35, sway); k.chest.scale.setScalar(1 + breath * .5);
-    to(k.head, nod, clamp(face - k.turn - twist, -1, 1) * (joy ? 0 : .8), -sway * .5, ease);  // eyes on the ball
-    to(k.body, 0, -Math.sin(k.run) * a * .12, 0);
-    // Keep the lower foot on the grass
-    const drop = q => Math.cos(q[0]) * .47 + Math.cos(q[0] - q[1]) * .5, low = Math.max(drop(L), drop(Rr));
-    const y = sink ? -sink : clamp(low - .97, -.2, 0) * (.5 + wide * .5) + hop;
-    k.body.position.y += (y - k.body.position.y) * quick;
+    if (!joy && !gutted && keep) turn = clamp(look - k.turn, -.7, .7) * .9;  // a keeper's chest stays towards the ball
+    const want = figure(k, { L, Rr, A, B, spine: [bow + breath, turn, sway], head: [nod, 0, 0], hips });
+
+    // Mix in the recorded running and kicking
+    const wRun = smooth((v - .8) / 3) * (1 - save) * (p === holder ? 0 : 1) * (keep ? Math.max(sprint * (Math.abs(side) > 5 || Math.abs(front) > 4 ? 1 : .35), 0) : 1);
+    k.w = (k.w || 0) + (wRun - (k.w || 0)) * soft(14);
+    const wKick = smooth((.62 - k.hit) / .24) * (1 - save) * (joy || gutted ? 0 : 1), t = k.run / (Math.PI * 2), tk = .29 + k.hit * 1.15;
+    const arms = dance === 0 ? 1 : 0, quick = soft(wKick > .5 ? 60 : 30);
+    PACK.bones.forEach((n, b) => {
+      const q = tmpQ.copy(want[b]), upper = /Arm|Hand|Shoulder/.test(n);
+      if (k.w > .01 && !(arms && upper)) q.slerp(sample(clips.run, t, b, tmpR), k.w);
+      if (wKick > .01) q.slerp(upTo(clips.kick, tk, b, tmpR), wKick);
+      k.bones[b].quaternion.slerp(q, quick);
+    });
+    const bones = k.bones, H = bones[0], N = bones[BONE.Neck], F = bones[BONE.Head];
+    H.position.copy(H.rest); k.rig.position.y = 0; H.updateMatrix(); H.matrixWorld.copy(H.matrix); H.children.forEach(o => o.updateMatrixWorld(true)); // positions within the body
+    if (watch) {                                                   // eyes on the ball
+      const chest = tmpQ.set(0, 0, 0, 1); for (const n of ['Hips', 'LowerBack', 'Spine', 'Spine1']) chest.multiply(bones[BONE[n]].quaternion);
+      k.gaze = (k.gaze || 0) + (clamp(face - k.turn, -1.35, 1.35) - (k.gaze || 0)) * ease;
+      const down = nod - clamp(.5 - Math.hypot(dx, dz) * .05, 0, .35), q = chest.invert().multiply(tmpR.setFromEuler(euler.set(down, k.gaze, 0, 'YXZ')));
+      euler.order = 'XYZ'; N.quaternion.copy(ONE).slerp(q, .5); F.quaternion.copy(N.quaternion);
+    }
+    // Keep the lowest foot (or knee) on the grass
+    let low = 9;
+    for (const s of ['Left', 'Right']) for (const [n, h] of [['Foot', 0], ['ToeBase', 0], ['Leg', .07]]) {
+      const b = BONE[s + n]; low = Math.min(low, bones[b].matrixWorld.elements[13] - (h || PACK.joints[k.who][b][1]));
+    }
+    const ry = clips.run.y, rt = (t - Math.floor(t)) * ry.length, r0 = Math.floor(rt), rise = ry[r0] + (ry[(r0 + 1) % ry.length] - ry[r0]) * (rt - r0);
+    const y = Math.max(-low, -low * (1 - k.w) + rise * .9 * k.w) + hop / k.S;
+    k.up = (k.up || 0) + (y - (k.up || 0)) * soft(40); H.position.y = H.rest.y + k.up;
   }
 
-  const ray = new THREE.Raycaster(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), spot = new THREE.Vector3();
   const inBox = (x, z) => ({ x: clamp(x, -BOX.x, BOX.x), z: clamp(z, BOX.front, BOX.back) });
   const fingers = new Map();
   function point(e) {
@@ -1303,7 +1282,7 @@ if (renderer) {
     if (light || state !== 'playing' || ms > 250) return;
     counted++; if (ms > 30) slowFrames++;
     if (counted < 90) return;
-    if (slowFrames > 50) { light = true; fans.count = Math.round(crowd.length / 2); renderer.shadowMap.type = THREE.BasicShadowMap; sun.shadow.mapSize.set(1024, 1024); sun.shadow.map?.dispose(); sun.shadow.map = null; fit(); }
+    if (slowFrames > 50) { light = true; fanGeo.instanceCount = Math.round(crowd.length / 2); renderer.shadowMap.type = THREE.BasicShadowMap; sun.shadow.mapSize.set(1024, 1024); sun.shadow.map?.dispose(); sun.shadow.map = null; fit(); }
     counted = slowFrames = 0;
   }
   function frame(now) {
@@ -1377,6 +1356,12 @@ if (renderer) {
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
+  return loaded;
+}
+if (renderer) {
+  $('go').disabled = true; $('go').textContent = 'Loading players...';
+  loadScript('people.js').then(build).then(() => { $('go').disabled = false; show(); })
+    .catch(e => { console.error(e); $('go').textContent = 'Could not load'; $('text').textContent = 'The players did not load. Check your connection and reload the page.'; });
 }
 
 // ---- Controls ----
