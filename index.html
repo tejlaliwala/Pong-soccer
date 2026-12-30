@@ -121,6 +121,8 @@ const RUN = 11;                  // how fast you run with the keys
 const DASH = 17;                 // the fastest you can run with a mouse or finger
 const PASS = 17;                 // touches softer than this go to a teammate, harder ones are shots
 const MATE_SHOT = 33;            // how hard your teammates shoot
+const LOCK = 14;                 // how tightly a pass sticks to the player it is for. 0 turns this off
+const LOCK_SPEED = 13.5;         // the slowest a locked pass travels
 const AIM_TIME = 4;              // seconds you have to aim before your teammate shoots anyway
 const DRIBBLE = 3.4;             // how fast your players run with the ball
 const RESHAPE = 25;              // seconds before a team changes its formation
@@ -332,6 +334,7 @@ function passPick(behind = back) {
   return from.sort((a, b) => off(a) - off(b))[0];
 }
 function pass(p, to) {
+  ball.sentTo = null;
   const dx = to.x - ball.x, dz = to.z - ball.z, d = Math.hypot(dx, dz) || 1, v = clamp(9 + d * .7, 11, 16.5);
   Object.assign(ball, { vx: dx / d * v, vz: dz / d * v, vy: .6, to });
   to.passes = p.passes + 1; holder = null; p.rest = .6; p.kick = 1; owner = p.side; thump(150, .4);
@@ -416,7 +419,7 @@ function moveMates(dt) {
     p.vx = clamp((tx - p.x) * 8, -fast, fast); p.vz = clamp((tz - p.z) * 8, -fast, fast);
     p.x += p.vx * dt; p.z += p.vz * dt;
     const close = Math.hypot(ball.x - p.x, ball.z - p.z) < R + .47 && ball.y < 1.7;
-    if (close && !holder && timer <= 0 && p.rest <= 0 && v < PASS && (mine ? !ball.to || ball.to === p : v < 13)) take(p);
+    if (close && !holder && timer <= 0 && (p.rest <= 0 || ball.to === p) && v < PASS && (mine ? !ball.to || ball.to === p : v < 13)) take(p);
   }
   for (const k of [me, cpu]) {                                                // a keeper gathers a pass back
     if (k === holder) holdBall(k, dt);
@@ -486,7 +489,8 @@ function moveCpu(dt) {
 // The harder a keeper runs at the ball, the harder it flies off.
 function touch(p) {
   if (p.mate && (owner === p.side || p.rest > 0)) return;  // teammates never block their own side
-  const size = sizeOf(p), arms = p.arms * size;
+  if (p.mate && safe()) return;
+  const size = sizeOf(p), arms = p.mate && locked() ? 0 : p.arms * size; // a locked pass is harder to cut out
   const px = p.x + clamp(ball.x - p.x, -arms, arms);
   let nx = ball.x - px, nz = ball.z - p.z, d = Math.hypot(nx, nz);
   if (d >= BODY + R || ball.y - R > TALL * size) return;
@@ -515,7 +519,7 @@ function touch(p) {
   else if (front && v < PASS) {                      // a soft touch is a pass to a teammate on that side
     const lean = Math.sign(off || .1) * 3.4, far = m => Math.abs(m.x - lean) + (m.z * p.side < 0 ? 6 : 0); // someone in your own half
     const to = men.filter(m => m.side === p.side && (!spare || m.half > 0 === ball.id > 0)).sort((a, b) => far(a) - far(b))[0];
-    ball.to = to; to.passes = 0;
+    ball.to = to; to.passes = 0; ball.sentTo = null;
     const dx = to.x - ball.x, dz = to.z - ball.z, n = Math.hypot(dx, dz), pace = clamp(v, 11, 15.5);
     ball.vx = dx / n * pace; ball.vz = dz / n * pace;
   }
@@ -539,7 +543,18 @@ function bar(a, b, va, vb) {
   return [n * r, m * r, va, vb];
 }
 
+// A pass locks onto the player it is for: the ball bends after them and keeps its speed until it reaches their feet
+const locked = () => !!ball.to && !holder && timer <= 0 && !inNet && (ball.to.side > 0 || pvp()) && !frozen(ball.to.side);
+function follow(dt) {
+  if (ball.sentTo !== ball.to) { ball.sentTo = ball.to; ball.sent = 0; } ball.sent += dt;
+  const dx = ball.to.x - ball.x, dz = ball.to.z - ball.z, d = Math.hypot(dx, dz) || 1, v = clamp(Math.hypot(ball.vx, ball.vz), LOCK_SPEED, PASS - .5), e = 1 - Math.exp(-LOCK * dt);
+  const wx = ball.vx + (dx / d * v - ball.vx) * e, wz = ball.vz + (dz / d * v - ball.vz) * e, n = Math.hypot(wx, wz) || 1;
+  ball.vx = wx / n * v; ball.vz = wz / n * v;
+}
+// Defenders cannot block a locked pass right at the passer's or the receiver's feet, only on the way
+const safe = () => locked() && (ball.sent < .16 || Math.hypot(ball.to.x - ball.x, ball.to.z - ball.z) < 1.5);
 function moveBall(dt) {
+  if (locked()) follow(dt);
   const moon = rule === 'moon', wide = goalAt(Math.sign(ball.z) || 1);
   ball.vy -= (moon ? 4.5 : GRAVITY) * dt;
   ball.x += ball.vx * dt; ball.y += ball.vy * dt; ball.z += ball.vz * dt;
@@ -1940,9 +1955,10 @@ function build() {
         o.material.color.copy(trail[0].material.color);
         o.material.opacity = glow * .4 * (1 - i / 9);
       });
-      guide.visible = !!aiming(); mark.visible = guide.visible && !drill() && sideSize > 1;
-      const goes = mark.visible ? passPick() : null, passing = goes && (back || hover);
-      if (goes) { mark.position.set(goes.x, .05, goes.z); mark.scale.setScalar((passing ? 1.25 : 1) + Math.sin(seconds * 7) * .08); }
+      guide.visible = !!aiming(); const flying = live && mode !== 'hero' && locked() && ball.to.mate ? ball.to : null; // the ring stays on the player while the ball is on its way
+      mark.visible = !!flying || (guide.visible && !drill() && sideSize > 1);
+      const goes = flying || (mark.visible ? passPick() : null), passing = goes && (back || hover);
+      if (goes) { mark.position.set(goes.x, .05, goes.z); mark.scale.setScalar((passing || flying ? 1.25 : 1) + Math.sin(seconds * 7) * .08); }
       if (guide.visible) {
         const end = passing ? goes.z : -aiming() * L, ex = passing ? goes.x : aimX;
         ring.visible = !passing; ring.position.set(aimX, 0, end);
