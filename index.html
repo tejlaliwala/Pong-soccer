@@ -1583,6 +1583,22 @@ function build() {
     return { ...p, make };
   });
   const real = (color, more) => new THREE.MeshStandardMaterial({ color, roughness: .85, metalness: 0, ...more });
+  // The character look: rich colours, painted shadows and a bright edge light. Kits are painted by where a spot is on the body (vRest), before it moves
+  const hero = (m, uses, paint = '') => {
+    m.customProgramCacheKey = () => paint || 'plain';
+    m.onBeforeCompile = sh => {
+      Object.assign(sh.uniforms, uses);
+      sh.vertexShader = 'varying vec3 vRest;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vRest = position;');
+      sh.fragmentShader = 'varying vec3 vRest; uniform vec3 uGlow; uniform vec3 uHand, uAlong; uniform float uFit, uBand; float cuff() { return dot(vec3(abs(vRest.x), vRest.yz) - uHand, uAlong); }\n' + sh.fragmentShader
+        .replace('#include <map_fragment>', `#include <map_fragment>
+        { vec3 p = vRest, col = diffuseColor.rgb; float ax = abs(p.x), y = p.y / uFit; ${paint} diffuseColor.rgb = col; }`)
+        .replace('#include <output_fragment>', `float edge = pow(1. - clamp(dot(normalize(normal), normalize(vViewPosition)), 0., 1.), 2.6), grey = dot(outgoingLight, vec3(.3, .59, .11));
+        outgoingLight = max(mix(vec3(grey), outgoingLight, 1.13), 0.); outgoingLight *= mix(.86, 1.14, smoothstep(.05, .4, grey));
+        outgoingLight += (diffuseColor.rgb * .8 + vec3(.10, .12, .15)) * edge * .8;
+        #include <output_fragment>`);
+    };
+    return m;
+  };
   // The shirt: colour, trim, numbers and the shadows of the folds
   function drawShirt(c, color, trim, number) {
     const S = c.canvas.width, half = pics.trim, dye = document.createElement('canvas'); dye.width = dye.height = 512;
@@ -1607,19 +1623,31 @@ function build() {
     const inkS = document.createElement('canvas').getContext('2d'); inkS.canvas.width = inkS.canvas.height = 512;
     const faceS = new THREE.CanvasTexture(inkS.canvas); faceS.encoding = THREE.sRGBEncoding;
     const folds = { normalMap: shared('cloth', false), normalScale: new THREE.Vector2(1.1, 1.1) };
-    const skin = real(o.tint || '#fff', { map: shared(o.skin), roughness: .62 }), sock = real(o.shirt), hairs = { map: shared(o.style || 'short02'), alphaTest: .2, alphaToCoverage: true, side: THREE.DoubleSide, roughness: .7 };
+    const J0 = PACK.joints[who], uses = { uGlow: { value: new THREE.Color(o.glow) }, uFit: { value: J0[BONE.Spine1][1] / 1.2735 }, uHand: { value: V3(...J0[BONE.RightHand]) }, uAlong: { value: V3(...J0[BONE.RightHand]).sub(V3(...J0[BONE.RightForeArm])).normalize() }, uBand: { value: o.captain ? 1 : 0 } };
+    const flesh = () => real(o.tint || '#fff', { map: shared(o.skin), roughness: .55 }), skin = hero(flesh(), uses);
+    const arms = hero(flesh(), uses, 'float x = cuff(); if (x > -.075 && x < -.03) col = abs(x + .052) < .005 ? vec3(.9) : uGlow;'); // wristbands
+    const sock = hero(real(o.shirt), uses, 'if (abs(y - .37) < .012 || abs(y - .335) < .006) col = vec3(.9); if (abs(y - .31) < .004) col = uGlow;'), hairs = { map: shared(o.style || 'short02'), alphaTest: .2, alphaToCoverage: true, side: THREE.DoubleSide, roughness: .7 };
     const look = {
-      skin, arms: skin, sleeve: sock, glove: real('#f4f6f8', { roughness: .6 }), sock,
-      shirt: real('#fff', { map: face, ...folds }), shorts: real('#fff', { map: faceS, ...folds, side: THREE.DoubleSide }),
-      shoe: real(o.boots || '#fff', { map: shared('shoe'), roughness: .5 }), eyes: real('#fff', { map: shared('eye'), roughness: .15 }),
-      brow: real(o.hair || '#fff', { map: shared('brow'), transparent: true, depthWrite: false }), hair: real(o.hair || '#fff', hairs)
+      skin, arms, sock, sleeve: hero(real(o.shirt), uses, 'float x = cuff(); if (abs(x + .06) < .008) col = uGlow;'),
+      glove: hero(real('#f4f6f8', { roughness: .5 }), uses, 'if (cuff() < .02) col = uGlow;'),
+      shirt: hero(real('#fff', { map: face, ...folds, roughness: .7 }), uses, `
+        float side = ax - (.125 + max(0., 1.12 - y) * .12), yoke = y - 1.383 + ax * .12;                 // side panels, and a line across the shoulders
+        if (y < 1.31 && ax < .21) { col = mix(col, col * .4, smoothstep(0., .003, side)); if (abs(side + .004) < .004) col = uGlow; }
+        if (y > 1.33) { col = mix(col, min(col * 1.25 + .01, 1.), smoothstep(0., .003, yoke)); if (abs(yoke) < .0045) col = uGlow; }
+        if (uBand > .5 && p.x < 0. && abs(ax - .245) < .017) col = abs(ax - .245) < .004 ? vec3(.02) : vec3(.95);`),       // the captain's armband
+      shorts: hero(real('#fff', { map: faceS, ...folds, side: THREE.DoubleSide }), uses, 'if (abs(y - .585) < .006) col = uGlow;'),
+      shoe: hero(real('#fff', { map: shared('shoe'), roughness: .4 }), uses, 'float l = dot(col, vec3(.333)); col = p.y < .022 ? vec3(.03) : mix(uGlow, vec3(1.), .08) * (.2 + l * 1.4);'), eyes: real('#fff', { map: shared('eye'), roughness: .15 }),
+      brow: real(o.hair || '#fff', { map: shared('brow'), transparent: true, depthWrite: false }), hair: hero(real(o.hair || '#fff', hairs), uses)
     };
     for (const p of shapes) if (p.who.includes(who)) {
       const m = new THREE.SkinnedMesh(p.make(who), look[p.n.split('-')[0]]); m.castShadow = !/eyes|brow|shoe|glove|hair/.test(p.n); m.receiveShadow = true; m.frustumCulled = false;
       rig.add(m); m.bind(skeleton, rig.matrixWorld);
     }
-    const kit = (shirt, shorts) => loaded.then(() => {
-      sock.color.set(shirt); drawShirt(ink, shirt, o.trim, o.number); face.needsUpdate = true;
+    // A hero's build: broad shoulders, strong arms, and a slightly larger head, hands and boots
+    bones[BONE.Head].scale.setScalar(1.1);
+    for (const s of ['Left', 'Right']) { for (const [n, k] of [['Arm', 1.09], ['Hand', 1.06], ['Foot', 1.08]]) bones[BONE[s + n]].scale.setScalar(k); bones[BONE[s + 'Arm']].position.x *= 1.13; }
+    const kit = (shirt, shorts, glow = o.glow) => loaded.then(() => {
+      sock.color.set(shirt); look.sleeve.color.set(shirt); uses.uGlow.value.set(glow); drawShirt(ink, shirt, o.trim, o.number); face.needsUpdate = true;
       drawShirt(inkS, shorts, shirt === shorts ? o.trim : shirt, ''); faceS.needsUpdate = true;
     });
     kit(o.shirt, o.shorts);
@@ -1657,16 +1685,16 @@ function build() {
     if (jog >= 1) sample(clips.jog, t, b, gaitA); else { sample(clips.walk, t, b, gaitA); if (jog > 0) gaitA.slerp(sample(clips.jog, t, b, gaitB), jog); }
     return fast > 0 ? gaitA.slerp(sample(clips.run, t, b, gaitB), fast) : gaitA;
   };
-  const RED = { shirt: '#d0101f', shorts: '#ffffff', trim: '#ffffff' }, BLUE = { shirt: '#1450c8', shorts: '#101c36', trim: '#ffffff' };
+  const RED = { shirt: '#d0101f', shorts: '#ffffff', trim: '#ffffff', glow: '#ffb11f' }, BLUE = { shirt: '#1450c8', shorts: '#101c36', trim: '#ffffff', glow: '#2fe6ff' };
   const [red, blue, ...team] = [
     { ...RED, who: 0, number: 1, keeper: true, skin: 'tan', tint: '#e6c3a4', style: 'short02', hair: '#5a463a' },
     { ...BLUE, who: 1, number: 1, keeper: true, skin: 'light', style: 'short02', hair: '#d8a26a' },
     { ...RED, who: 6, number: 5, skin: 'tan', tint: '#d9ab86', style: 'short04' },
-    { ...RED, who: 7, number: 8, skin: 'light', tint: '#ffe6c8', style: 'short01', hair: '#2c211c' },
+    { ...RED, who: 7, number: 8, captain: true, skin: 'light', tint: '#ffe6c8', style: 'short01', hair: '#2c211c' },
     { ...RED, who: 2, number: 9, skin: 'light', tint: '#fff0e4', style: 'short01', hair: '#8a6248' },
     { ...RED, who: 3, number: 10, skin: 'dark', style: 'afro01' },
     { ...BLUE, who: 8, number: 4, skin: 'light', style: 'short02', hair: '#f0cf98', tall: 1.03 },
-    { ...BLUE, who: 9, number: 6, skin: 'dark', tint: '#fff', tall: 1.02 },
+    { ...BLUE, who: 9, number: 6, captain: true, skin: 'dark', tint: '#fff', tall: 1.02 },
     { ...BLUE, who: 4, number: 7, skin: 'light', tint: '#f4dcc0', style: 'short04', tall: 1.06 },
     { ...BLUE, who: 5, number: 11, skin: 'dark', tint: '#ffe2cc' }
   ].map((o, i) => {
@@ -2041,8 +2069,8 @@ function build() {
       if (kitWant !== kitNow) {
         kitNow = kitWant; const c = CUP[(kitNow - 1) % 3];
         const them = kitNow === 9 ? RED : kitNow ? c : BLUE, ours = kitNow === 9 ? BLUE : RED; // a friend who joins plays in blue
-        for (const k of [blue, ...team.slice(4)]) k.kit(them.shirt, them.shorts);
-        for (const k of [red, ...team.slice(0, 4)]) k.kit(ours.shirt, ours.shorts);
+        for (const k of [blue, ...team.slice(4)]) k.kit(them.shirt, them.shorts, them.glow);
+        for (const k of [red, ...team.slice(0, 4)]) k.kit(ours.shirt, ours.shorts, ours.glow);
       }
       trophy.visible = bits.visible = champion();
       if (champion()) {
