@@ -99,6 +99,8 @@ p{margin:0}
   <button id="quit" hidden>Main menu</button>
 </section>
 <script src="three.min.js"></script>
+<script>window.THREE || document.write('<script src="three.min.js?again"><\/script>')</script>
+<script>window.THREE || (document.getElementById('text').textContent = 'The game did not load. Check your connection and reload the page.')</script>
 <script>
 {
 // ---- Settings: easy things to change ----
@@ -579,7 +581,11 @@ const note = text => { $('note').textContent = text; };
 function loadPeer() {
   return window.Peer ? Promise.resolve() : loadScript('peerjs.min.js');
 }
-function loadScript(src) {
+// A dropped connection gets two more tries
+function loadScript(src, tries = 3) {
+  return loadOnce(src).catch(e => { if (tries < 2) throw e; return new Promise(ok => setTimeout(ok, 800)).then(() => loadScript(src.split('?')[0] + '?' + tries, tries - 1)); });
+}
+function loadOnce(src) {
   return new Promise((ok, no) => { const t = document.createElement('script'); t.src = src; t.onload = ok; t.onerror = no; document.body.append(t); });
 }
 function endNet(text = '') {
