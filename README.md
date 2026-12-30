@@ -1,6 +1,6 @@
 # Soccer pong
 
-A 3D soccer game that plays like Pong. Open `index.html` to play. Ten modes: Classic, Timed, Penalties, Survival, Targets, Power-ups, Tournament, Crazy, 2 players and online against a friend.
+A 3D soccer game that plays like Pong. Open `index.html` to play. Eleven modes: Hero levels, Classic, Timed, Penalties, Survival, Targets, Power-ups, Tournament, Crazy, 2 players and online against a friend.
 
 - **Computer:** arrow keys, WASD or the mouse to run around your box, Esc or P to pause
 - **Phone:** drag a finger anywhere to run
@@ -16,6 +16,8 @@ When a teammate has the ball, they run towards where you aim and you decide what
 Defenders close down the player with the ball and win it if you wait too long.
 
 Teams use real five-a-side formations (2-2 Box, 1-2-1 Diamond, 3-1 Pyramid, 1-1-2 Y, 1-3 Attack) and change them after goals and during play. A team that is losing tends to attack.
+
+**Hero levels** are 30 short attacks. The game waits while you draw a line from the ball to a teammate or into the goal, then everyone moves. Curve the line to bend the ball, and press High ball (or H) to lift it over defenders. Each level has three stars, and a goal unlocks the next one. The levels are in the `HERO` list in `index.html`. Stars are saved in the browser.
 
 To change the winning score, ball speed or difficulty, edit the settings at the top of the script in `index.html`.
 

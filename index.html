@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Soccer pong</title>
-<meta name="claude:search" content="A 3D soccer game that plays like Pong. Run a red goalkeeper around the penalty box and charge at the bouncing ball to shoot it past the blue computer keeper. A gentle touch passes to one of two teammates, whose shot the player then aims at a target in the goal, and a fast run makes a hard shot. A sunny stadium with a striped pitch and a crowd, ten modes (classic, timed, penalties, survival, targets, power-ups, tournament, crazy rules, two players on one screen, and online against a friend), three difficulty levels, and keyboard, mouse or touch controls. Also like air hockey or table football.">
+<meta name="claude:search" content="A 3D soccer game that plays like Pong. Run a red goalkeeper around the penalty box and charge at the bouncing ball to shoot it past the blue computer keeper. A gentle touch passes to one of two teammates, whose shot the player then aims at a target in the goal, and a fast run makes a hard shot. A sunny stadium with a striped pitch and a crowd, eleven modes (30 hero levels where you draw passes and shots to win stars, classic, timed, penalties, survival, targets, power-ups, tournament, crazy rules, two players on one screen, and online against a friend), three difficulty levels, and keyboard, mouse or touch controls. Also like air hockey or table football.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;900&display=swap">
 <style>
@@ -24,7 +24,7 @@ button{font:inherit;font-weight:700;min-height:44px;padding:8px 14px;border:0;bo
 button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
 button:disabled{opacity:.55;cursor:default}
 nav{display:flex;gap:8px}
-#shout{position:fixed;inset:max(150px,20%) 0 auto;text-align:center;font-weight:900;font-size:clamp(52px,14vw,130px);line-height:1;color:#fff;-webkit-text-stroke:.09em var(--ink);paint-order:stroke fill;pointer-events:none}
+#shout{position:fixed;inset:max(172px,20%) 0 auto;text-align:center;font-weight:900;font-size:clamp(52px,14vw,130px);line-height:1;color:#fff;-webkit-text-stroke:.09em var(--ink);paint-order:stroke fill;pointer-events:none}
 #shout.long{font-size:clamp(34px,9vw,80px)}
 #tip{position:fixed;left:50%;bottom:max(20px,5vh);transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);padding:10px 18px;border-radius:12px;background:var(--ink);color:#fff;font-weight:700;text-align:center;pointer-events:none}
 #tip:empty{display:none}
@@ -40,7 +40,14 @@ p{margin:0}
 #modes button{background:#e6ebf4;padding:8px 2px;font-size:15px}
 #modes button[aria-pressed=true]{background:var(--blue);color:#fff}
 #modes[hidden],#quit[hidden],#levels[hidden]{display:none}
-#quit{background:#e6ebf4}
+#quit,#again{background:#e6ebf4}#again[hidden],#aims[hidden],#map[hidden],#high[hidden]{display:none}
+#modes button.new{background:#ffe14d;color:var(--ink)}
+#map:not([hidden])~#go{position:sticky;bottom:-6px;box-shadow:0 0 0 6px #fff}
+#aims{display:grid;gap:4px;justify-self:center;text-align:left;font-weight:700}#aims span,#info span{color:#b9c3d6;margin-right:8px}#aims .y{color:#e09a00}#info .y{color:#ffe14d}
+#map{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+#map button{background:#e6ebf4;padding:4px 0;line-height:1.15;min-height:46px}#map small{display:block;font-size:12px;letter-spacing:.04em;color:#8b97ad}#map small b{color:#e09a00}
+#map button[aria-pressed=true]{background:var(--blue);color:#fff}#map button[aria-pressed=true] small{color:#a9c4f5}#map button[aria-pressed=true] small b{color:#ffe14d}
+#high{position:fixed;right:20px;bottom:calc(max(20px,5vh) + 84px);min-height:60px;padding:0 22px;border-radius:32px;background:#fff;font-size:18px;box-shadow:0 4px 14px #0004}#high[aria-pressed=true]{background:#ffe14d}
 #modes button.all{grid-column:1/-1}
 #go[hidden],#lobby[hidden],#lobby [hidden]{display:none}
 #lobby,#lobby>div{display:grid;gap:10px}
@@ -71,11 +78,14 @@ p{margin:0}
 <div id="info"></div>
 <div id="shout" role="status"></div>
 <div id="pass" hidden><button id="back">Pass back</button><button id="fwd">Pass</button></div>
+<button id="high" aria-pressed="false" hidden>High ball</button>
 <div id="tip"></div>
 <section id="menu">
   <h1 id="title">Soccer pong</h1>
-  <div id="modes" role="group" aria-label="Game mode"><button data-m="classic">Classic</button><button data-m="timed">Timed</button><button data-m="pens">Penalties</button><button data-m="survival">Survival</button><button data-m="targets">Targets</button><button data-m="power">Power-ups</button><button data-m="cup">Tournament</button><button data-m="crazy">Crazy</button><button data-m="duel">2 players</button><button data-m="online" class="all">Play a friend online</button></div>
+  <div id="modes" role="group" aria-label="Game mode"><button data-m="classic">Classic</button><button data-m="timed">Timed</button><button data-m="pens">Penalties</button><button data-m="survival">Survival</button><button data-m="targets">Targets</button><button data-m="power">Power-ups</button><button data-m="cup">Tournament</button><button data-m="crazy">Crazy</button><button data-m="duel">2 players</button><button data-m="hero" class="all new">Hero levels</button><button data-m="online" class="all">Play a friend online</button></div>
   <p id="text">Five a side. Move your keeper with the arrow keys, mouse or a finger. When a teammate has the ball, shoot or pass it on. First to 5 goals wins.</p>
+  <div id="aims" hidden></div>
+  <div id="map" role="group" aria-label="Level" hidden></div>
   <div id="levels" role="group" aria-label="Difficulty"><button data-l="easy">Easy</button><button data-l="normal">Normal</button><button data-l="hard">Hard</button></div>
   <div id="lobby" hidden>
     <div id="lobbyStart"><button id="create">Create a game</button>
@@ -85,6 +95,7 @@ p{margin:0}
     <button id="cancel" hidden>Cancel</button>
   </div>
   <button id="go">Kick off</button>
+  <button id="again" hidden>Play this level again</button>
   <button id="quit" hidden>Main menu</button>
 </section>
 <script src="three.min.js"></script>
@@ -193,7 +204,7 @@ let aimX = 0;                 // where on the goal line your teammate will shoot
 let back = false, hover = null; // aiming at a pass backwards, and the teammate under the mouse
 // Which side is aiming a teammate's shot by hand: 1 is red, -1 is blue, 0 is nobody
 const byHand = side => !spare && (side > 0 || pvp());
-const aiming = () => state === 'playing' && holder && byHand(holder.side) ? holder.side : 0;
+const aiming = () => state === 'playing' && holder && mode !== 'hero' && byHand(holder.side) ? holder.side : 0;
 const setAim = x => { const g = goalAt(holder && holder.side < 0 ? 1 : -1) - R - .12; aimX = clamp(x, -g, g); };
 let keys = {}, keys2 = {};    // keys2: blue, when two people play
 
@@ -813,6 +824,7 @@ function drillStep(dt) {
 function step(dt) {
   if (net && !heardLately()) return;                // wait while the friend's connection is stuck
   if (guest()) return guestStep(dt);
+  if (mode === 'hero') return heroStep(dt);
   if (drill()) return drillStep(dt);
   moveMe(dt); moveCpu(dt);
   for (let n = spare ? 2 : 1; n--;) {
@@ -867,6 +879,7 @@ const ABOUT = {
   crazy: 'A new silly rule after every goal: ' + Object.values(RULES).join(', ').toLowerCase() + '. First to ' + GOALS_TO_WIN + ' goals wins.',
   duel: 'Red: WASD or mouse, Space or click to shoot, E to pass, Q to pass back. Blue: arrow keys, Enter to shoot, right Shift to pass, up then Shift to pass back. On a phone, blue plays on the top half of the screen.',
   online: 'Play a friend on another phone or computer. Create a game and send them the link, or type in their code.',
+  hero: '30 short attacks to solve. Draw your passes and shots, win up to 3 stars and unlock the next level.',
   classic: 'Five a side. Move your keeper with the arrow keys, mouse or a finger. When a teammate has the ball, shoot or pass it on. First to ' + GOALS_TO_WIN + ' goals wins.',
   timed: 'Score the most goals in ' + MATCH_TIME / 60 + ' minutes. If it is a tie, the next goal wins.',
   pens: KICKS + ' kicks each. Aim and shoot, then move your keeper to save blue\'s kick.',
@@ -874,16 +887,17 @@ const ABOUT = {
   targets: 'Hit the sliding boards for points. Small ones are worth more. You have ' + TARGET_TIME + ' seconds.'
 };
 function showScore() {
-  $('us').textContent = us; $('them').textContent = them;
-  $('name1').textContent = mode === 'targets' ? 'Points' : mode === 'duel' ? 'Red' : 'You'; $('name2').textContent = mode === 'duel' ? 'Blue' : mode === 'online' ? 'Friend' : 'CPU';
-  $('name1').className = guest() ? 'b' : 'r'; $('name2').className = guest() ? 'r' : 'b'; $('them').hidden = $('name2').hidden = mode === 'targets';
+  $('us').textContent = mode === 'hero' ? starCount() : us; $('them').textContent = them;
+  $('name1').textContent = mode === 'targets' ? 'Points' : mode === 'hero' ? 'Stars' : mode === 'duel' ? 'Red' : 'You'; $('name2').textContent = mode === 'duel' ? 'Blue' : mode === 'online' ? 'Friend' : 'CPU';
+  $('name1').className = guest() ? 'b' : 'r'; $('name2').className = guest() ? 'r' : 'b'; $('them').hidden = $('name2').hidden = mode === 'targets' || mode === 'hero';
 }
 let infoNow = null;
+const aimList = () => heroAims(H.n).map((a, i) => '<div class="f"><span class="' + (starsOf(H.n)[i] ? 'y' : '') + '">\u2605</span>' + AIMS[a][0] + '</div>').join('');
 function showInfo() {
   const row = (name, list, n) => '<div><b>' + name + '</b>' + Array.from({ length: n }, (_, i) =>
     '<i class="' + (list[i] === undefined ? '' : list[i] ? 'y' : 'n') + '"></i>').join('') + '</div>';
   const left = LIVES - them, n = Math.max(KICKS, kicks.us.length, kicks.them.length);
-  const html = state === 'menu' ? '' : {
+  const html = state === 'menu' ? '' : mode === 'hero' ? '<div>' + (H.n + 1) + '. ' + HERO[H.n].t + '</div>' + aimList() : {
     classic: 'First to ' + GOALS_TO_WIN, duel: 'First to ' + GOALS_TO_WIN, online: 'First to ' + GOALS_TO_WIN,
     crazy: RULES[rule], cup: CUP[round].stage + ': ' + CUP[round].team,
     power: fx.length ? fx.map(e => '<div>' + (e.side > 0 ? 'You: ' : 'CPU: ') + POWERS[e.kind].name + ' ' + Math.ceil(e.left) + '</div>').join('') : 'Hit the box for a power',
@@ -893,7 +907,7 @@ function showInfo() {
     targets: time(clock) + ', best ' + Math.max(us, bestNow())
   }[mode];
   const [a, b] = mode === 'duel' ? ['Red', 'Blue'] : ['You', mode === 'online' ? 'Friend' : 'CPU'];
-  const all = html && !drill() ? '<div>' + html + '</div><div class="f"><b>' + a + '</b>' + shape[1].name + '</div><div class="f"><b>' + b + '</b>' + shape[-1].name + '</div>' : html;
+  const all = html && !drill() && mode !== 'hero' ? '<div>' + html + '</div><div class="f"><b>' + a + '</b>' + shape[1].name + '</div><div class="f"><b>' + b + '</b>' + shape[-1].name + '</div>' : html;
   if (all !== infoNow) { $('info').innerHTML = infoNow = all; $('info').hidden = !all; }
 }
 function show() {
@@ -901,11 +915,19 @@ function show() {
   const paused = state === 'paused';
   $('menu').hidden = state === 'playing' && !leaving;
   $('pause').disabled = state !== 'playing';
-  const lobby = mode === 'online' && state === 'menu', busy = net !== null;
+  const lobby = mode === 'online' && state === 'menu', busy = net !== null, hero = mode === 'hero';
   $('pause').textContent = mode === 'online' ? 'Leave' : 'Pause';
   $('go').hidden = lobby; $('lobby').hidden = !lobby || inClaude();
   $('lobbyStart').hidden = busy; $('cancel').hidden = !busy; $('lobbyWait').hidden = !(busy && net.role === 'host' && $('code').textContent === net.code);
-  $('modes').hidden = paused || champion() || leaving || busy; $('quit').hidden = !$('modes').hidden || lobby; $('levels').hidden = mode === 'cup' || pvp();
+  $('modes').hidden = paused || champion() || leaving || busy || hero; $('quit').hidden = !$('modes').hidden || lobby; $('levels').hidden = mode === 'cup' || hero || pvp();
+  $('quit').textContent = hero && state !== 'menu' ? 'All levels' : 'Main menu'; $('again').hidden = !hero || state !== 'over';
+  $('aims').hidden = !hero; $('map').hidden = !hero || state !== 'menu';
+  if (hero) {
+    if (!unlocked(H.n)) H.n = 0;
+    $('aims').innerHTML = aimList();
+    if (state === 'menu') $('map').innerHTML = HERO.map((_, n) => '<button data-n="' + n + '" aria-pressed="' + (n === H.n) + '"' + (unlocked(n) ? '' : ' disabled') + ' aria-label="Level ' + (n + 1) + (unlocked(n) ? ', ' + starsOf(n).filter(Boolean).length + ' of 3 stars' : ', locked') + '">' + (n + 1)
+      + '<small>' + starsOf(n).map(on => on ? '<b>\u2605</b>' : '\u2605').join('') + '</small></button>').join('');
+  }
   for (const b of $('modes').children) b.setAttribute('aria-pressed', b.dataset.m === mode);
   for (const b of $('levels').children) {
     b.setAttribute('aria-pressed', b.dataset.l === level);
@@ -913,7 +935,8 @@ function show() {
   }
   const extra = record ? ' New best!' : ' Your best is ' + bestNow() + '.';
   const cupNow = CUP[round], next = CUP[round + 1], score = 'Final score ' + us + ' to ' + them + '.';
-  const ended = mode === 'online' ? [us > them ? 'You win!' : 'Your friend wins', score] : mode === 'duel' ? [us > them ? 'Red wins!' : 'Blue wins!', score]
+  const last = H.n === HERO.length - 1, gotNow = [1, 2, 4].filter(b => H.got & b).length;
+  const ended = hero ? [last ? 'You are a legend!' : ['', 'Goal!', 'Great goal!', 'Perfect!'][gotNow] || 'Goal!', HERO[H.n].t + ': ' + gotNow + (gotNow === 1 ? ' star' : ' stars') + ' this time.'] : mode === 'online' ? [us > them ? 'You win!' : 'Your friend wins', score] : mode === 'duel' ? [us > them ? 'Red wins!' : 'Blue wins!', score]
     : mode === 'cup' ? champion() ? ['Champions!', 'You beat the ' + cupNow.team + ' ' + us + ' to ' + them + ' and won the trophy. Trophies so far: ' + (best.cups || 1) + '.']
       : us > them ? ['You\'re through!', score + ' Next is the ' + next.stage.toLowerCase() + ' against the ' + next.team + '.']
       : ['Knocked out', 'The ' + cupNow.team + ' won ' + them + ' to ' + us + '. Start again from the quarter-final.']
@@ -921,20 +944,203 @@ function show() {
     : mode === 'survival' ? ['Game over', 'You scored ' + us + (us === 1 ? ' goal' : ' goals') + ' and lasted ' + time(elapsed) + '.' + extra]
     : [us > them ? 'You win!' : 'CPU wins', score];
   const [a, b, c] = {
-    menu: ['Soccer pong', lobby && inClaude() ? 'Online games do not work inside Claude. Open the game on its own website to play a friend online.' : ABOUT[mode], 'Kick off'],
-    paused: ['Paused', 'Press Space or Resume to carry on.', 'Resume'],
-    over: [...ended, mode === 'cup' && us > them && next ? 'Play the ' + next.stage.toLowerCase() : 'Play again'],
+    menu: hero ? ['Level ' + (H.n + 1), HERO[H.n].t + '. ' + HERO[H.n].s, 'Play level ' + (H.n + 1)] : ['Soccer pong', lobby && inClaude() ? 'Online games do not work inside Claude. Open the game on its own website to play a friend online.' : ABOUT[mode], 'Kick off'],
+    paused: ['Paused', hero ? HERO[H.n].s : 'Press Space or Resume to carry on.', 'Resume'],
+    over: [...ended, hero ? last ? 'Play again' : 'Next level' : mode === 'cup' && us > them && next ? 'Play the ' + next.stage.toLowerCase() : 'Play again'],
     playing: ['Leave the game?', 'The match is still going. If you leave, it ends for your friend too.', 'Keep playing']
   }[state];
   $('title').textContent = a; $('text').textContent = b; if (!$('go').disabled) $('go').textContent = c; // waiting for the players: leave the label alone
 }
+// ---- Hero: 30 short attacks. The game waits while you draw each pass or shot, then everyone moves. ----
+// red: your players, the first one has the ball. Each is [x, z, then a spot to run to on every kick: [x, z], ...]
+// blue: [x, z, speed]. Speed 0 stands still in a wall. keep: how fast the keeper moves. The goal is at z = -14, 4 to each side.
+// aims: the second and third star. The first star is always a goal.
+const HERO = [
+  { t: 'First chance', s: 'The coach is watching. Show what you can do.', keep: 2, red: [[0, -5]], blue: [], aims: ['corner', 'first'] },
+  { t: 'Give and go', s: 'Your friend is free in front of goal. Pass first.', keep: 3, red: [[-3.5, -1], [2.6, -6.5]], blue: [[-1.4, -5.2, 1.5]], aims: ['p1', 'corner'] },
+  { t: 'Round the wall', s: 'A free kick! Bend it around them.', keep: 3, red: [[0, -3.5]], blue: [[-.7, -7, 0], [0, -7, 0], [.7, -7, 0]], aims: ['curve', 'first'] },
+  { t: 'Through ball', s: 'Your striker is about to run. Pass into the space.', keep: 3, red: [[0, 0], [3, -3.5, [2.2, -8.5]]], blue: [[0, -5, 1.8], [4.6, -5.5, 1.6]], aims: ['p1', 'low'] },
+  { t: 'Up and over', s: 'The way is blocked. Use a high ball.', keep: 3, red: [[0, 1], [0, -7.5]], blue: [[-1.4, -3, 1], [0, -3, 1], [1.4, -3, 1]], aims: ['chip', 'top'] },
+  { t: 'Triangle', s: 'Three passes confuse any defence. Two will do today.', keep: 4, red: [[-3.6, 0], [3.6, -3], [-1.8, -7.5]], blue: [[-2, -4, 1.8], [1, -7, 1.8]], aims: ['p2', 'corner'] },
+  { t: 'From the wing', s: 'You are out wide. Cross it to the striker.', keep: 4, red: [[-6, -9], [1.8, -6, [1.4, -9.5]]], blue: [[-2.6, -9, 1.8], [2.8, -11, 1.2]], aims: ['p1', 'chip'] },
+  { t: 'Long shot', s: 'Nobody expects it from here.', keep: 4, red: [[1.5, -1]], blue: [[0, -5, 1.6]], aims: ['top', 'corner'] },
+  { t: 'Wide open', s: 'They forgot about somebody.', keep: 4.5, red: [[0, -2], [-5.6, -5.5, [-4.4, -8.5]], [4.2, -5]], blue: [[-1.2, -6, 2], [1.2, -6, 2], [3.8, -7.4, 2]], aims: ['p1', 'curve'] },
+  { t: 'Local cup final', s: 'Win this one and a big club will sign you.', keep: 5, red: [[-4, 1], [0, -3], [3.5, -5, [2.4, -8.8]]], blue: [[-2.4, -3.8, 2], [2, -5.6, 2], [0, -8, 1.8]], aims: ['p2', 'first'] },
+
+  { t: 'New club', s: 'First match with the big team. Keep it simple.', keep: 5, red: [[3, -2], [-2.6, -5, [-1.6, -8.4]]], blue: [[1.8, -5.5, 2], [-3.4, -8.5, 1.8]], aims: ['p1', 'low'] },
+  { t: 'Four in the wall', s: 'A bigger wall, the same idea.', keep: 4.5, red: [[1.5, -3]], blue: [[-.3, -6.6, 0], [.4, -6.7, 0], [1.1, -6.8, 0], [1.8, -6.9, 0]], aims: ['curve', 'top'] },
+  { t: 'Switch sides', s: 'They are all on the left. Go right.', keep: 5, red: [[-4.6, -3], [4.8, -5.5, [3.4, -9]], [-1.5, -8]], blue: [[-3, -6, 2], [-1, -5, 2], [-1.8, -9.6, 2]], aims: ['p1', 'chip'] },
+  { t: 'Turn back', s: 'No way forward. Pass back and start again.', keep: 5, red: [[-3, -8.5], [-.5, -4.2], [3.8, -6, [2.8, -8.6]]], blue: [[-3.2, -11, 1.8], [-1.6, -9.6, 1.8], [.4, -8.2, 1.8]], aims: ['back', 'p2'] },
+  { t: 'Chip the keeper', s: 'The keeper has come out. Lift it over.', keep: 7, out: 4.6, red: [[-.5, -2.5]], blue: [[2, -6, 1.8], [-2.6, -6.5, 1.8]], aims: ['lob', 'first'] },
+  { t: 'Overlap', s: 'Number 9 is flying down the side.', keep: 5.5, red: [[1.5, -3], [5.4, 0, [5.2, -7], [3.2, -9.6]], [-3, -6.5, [-2, -8.8], [-1, -10]]], blue: [[2.6, -6, 2.1], [0, -7, 2.1], [-1.4, -10, 2]], aims: ['p1', 'p2'] },
+  { t: 'Banana', s: 'Bend it like the best.', keep: 6, red: [[-5.5, -7]], blue: [[-3.8, -9, 1.6], [-2.2, -10.4, 1.6]], aims: ['curve', 'corner'] },
+  { t: 'Crowded', s: 'So many blue shirts. Find the gap.', keep: 5.5, red: [[0, -1], [-2.8, -6, [-3.4, -8]], [3, -5.4, [3.6, -7.6]]], blue: [[0, -4, 2.2], [-1.6, -7.6, 2], [1.8, -7, 2], [0, -9.6, 1.6]], aims: ['p1', 'corner'] },
+  { t: 'Far post', s: 'A cross to the back. Number 9 will be there.', keep: 6, red: [[5.8, -9.5], [-3.6, -6, [-2.6, -10.2]], [.6, -7.6]], blue: [[3.4, -9.8, 2], [1, -10.4, 2], [-.8, -9, 2]], aims: ['chip', 'nine'] },
+  { t: 'Champions of the league', s: 'One goal for the title.', keep: 6, red: [[-2, 1], [2.6, -2.4], [-4.4, -4.5, [-3.4, -7]], [1.4, -7, [2.8, -8], [2, -9.5]]], blue: [[0, -2.6, 2.1], [-2.6, -5.4, 2.1], [2.4, -5, 2.1], [0, -9, 2]], aims: ['p2', 'first'] },
+
+  { t: 'National team', s: 'They picked you! Number 10, of course.', keep: 6, red: [[0, -2.5], [3.8, -6.5, [2.6, -9]]], blue: [[-1.2, -5.5, 2], [1.4, -6.2, 2], [3.4, -10.8, 1.6]], aims: ['p1', 'curve'] },
+  { t: 'The long way', s: 'Play it through every line.', keep: 6, red: [[-4.5, 3], [0, 0], [4, -4], [-1.6, -7.8, [-1, -8.2]]], blue: [[-2.4, -1, 2.1], [2.4, -1.4, 2.1], [1, -5.8, 2.1], [-2.4, -9.8, 1.8]], aims: ['p2', 'p3'] },
+  { t: 'Tight angle', s: 'Hardly any goal to aim at.', keep: 9, stand: -2.7, red: [[-5.6, -10.6]], blue: [[-3.4, -11.6, 2.6], [-1.6, -11.6, 2.2]], aims: ['curve', 'top'] },
+  { t: 'The big wall', s: 'Over it or round it. You choose.', keep: 6.5, red: [[-1.5, -2.5]], blue: [[-2.2, -6.2, 0], [-1.5, -6.3, 0], [-.8, -6.4, 0], [1.8, -8, 2]], aims: ['corner', 'lob'] },
+  { t: 'Decoy', s: 'Everyone is watching number 9. Use somebody else.', keep: 6, red: [[0, 0], [0, -6], [5, -3, [4, -8.6]]], blue: [[-1.2, -5.2, 2.2], [1.1, -5.2, 2.2], [0, -7.8, 2.2], [2.6, -8, 1.8]], aims: ['p1', 'eight'] },
+  { t: 'Counter-attack', s: 'Three of you, two of them. Go!', keep: 6.5, red: [[0, 4], [-4.2, 1, [-3.8, -4], [-2.4, -9]], [4.2, 1, [3.8, -4], [2.4, -9]]], blue: [[-1.6, -3.4, 2.3], [1.6, -3.4, 2.3]], aims: ['p2', 'corner'] },
+  { t: 'Quarter-final', s: 'They hardly ever let one in.', keep: 7, red: [[-3.8, -4], [.4, -4.6, [1.2, -7.4]], [4.8, -7, [3.6, -9.4]]], blue: [[-2.4, -7, 2], [-.6, -6.8, 2], [2.6, -8, 1.9], [.8, -10.8, 1.6]], aims: ['p2', 'low'] },
+  { t: 'Semi-final', s: 'Last minute. One free kick.', keep: 6.5, red: [[2.8, -3.8]], blue: [[1.6, -7.4, 0], [2.3, -7.5, 0], [3, -7.6, 0], [.2, -9, 2.2]], aims: ['curve', 'first'] },
+  { t: 'World final', s: 'The whole world is watching.', keep: 7, red: [[0, 2], [-4.4, -1.6, [-4.6, -5]], [4.4, -2.6, [4.2, -6.4]], [0, -7.6, [-1.8, -9.4], [1.6, -9.6]]], blue: [[-1.8, -2.4, 2.3], [1.8, -2.8, 2.3], [-2.6, -7.6, 2.2], [1.4, -8.8, 2.2]], aims: ['p2', 'p3'] },
+  { t: 'Legend', s: 'Extra time. Finish the story.', keep: 7.5, red: [[-4.8, 0], [0, -2.4, [1, -4]], [4.6, -5.4, [4.8, -8]], [-2, -8, [-2.6, -9], [-1, -10]]], blue: [[-3, -3.4, 2.4], [1.6, -6, 2.4], [-.4, -8.6, 2.4], [2.6, -10, 2.2]], aims: ['p3', 'curve'] }
+];
+const AIMS = {
+  goal: ['Score a goal', () => true], first: ['Score on your first try', h => h.tries === 1],
+  p1: ['Make a pass before you score', h => h.passes > 0], p2: ['Make 2 passes or more', h => h.passes > 1], p3: ['Make 3 passes or more', h => h.passes > 2],
+  corner: ['Score near a post', h => Math.abs(h.gx) > 2.5], top: ['Score in the top half', h => h.gy > 1.25], low: ['Score along the ground', h => h.gy < .9],
+  curve: ['Score with a curved shot', h => Math.abs(h.bend) > .8], chip: ['Use a high pass', h => h.chips > 0], lob: ['Score with a high ball', h => h.lob],
+  back: ['Make a pass backwards', h => h.backs > 0], nine: ['Number 9 scores', h => h.by === mates[2]], eight: ['Number 8 scores', h => h.by === mates[1]]
+};
+const heroAims = n => ['goal', ...HERO[n].aims];
+let heroStars = [];                                          // for each level: 1, 2 and 4 for its three stars
+try { const got = JSON.parse(localStorage.getItem('soccer-hero')); if (Array.isArray(got)) heroStars = got.slice(0, HERO.length).map(v => v & 7); } catch {}
+const starsOf = n => [1, 2, 4].map(b => !!((heroStars[n] || 0) & b));
+const starCount = () => HERO.reduce((sum, _, n) => sum + starsOf(n).filter(Boolean).length, 0);
+const unlocked = n => n === 0 || !!((heroStars[n - 1] || 0) & 1);
+const H = { n: 0, phase: 'aim', tries: 0, high: false, plan: null, reds: [], blues: [], won: 0 }; // plan: the kick being drawn
+const heroOn = () => mode === 'hero' && state === 'playing' && H.phase === 'aim' && timer <= 0;
+
+function heroStart() {
+  const lv = HERO[H.n], put = (p, d) => Object.assign(p, { x: d[0], z: d[1], vx: 0, vz: 0, kick: 0, rest: 0, off: false });
+  Object.assign(H, { phase: 'aim', kicks: 0, passes: 0, chips: 0, backs: 0, high: false, plan: null, tries: H.tries + 1 });
+  mates.forEach((m, i) => put(m, [i < 4 ? 9 : -9, 12]).off = true);
+  H.reds = lv.red.map((d, i) => put(mates[3 - i], d)); H.blues = lv.blue.map((d, i) => Object.assign(put(mates[4 + i], d), { pace: d[2] }));
+  Object.assign(me, keeperAt(1)); Object.assign(cpu, keeperAt(-1)); ball = first; inNet = party = 0; after = null; timer = 0; say('');
+  heroTake(H.reds[0]); cpu.x = heroGuard(); cpu.z = .9 - L + (lv.out || 0);
+}
+const heroGuard = () => HERO[H.n].stand ?? clamp(ball.x * .28, -1.8, 1.8);        // where the keeper waits
+function heroTake(p) {
+  holder = p; owner = 1; H.phase = 'aim'; H.high = false; H.plan = null;
+  for (const m of [...H.reds, ...H.blues, cpu]) m.vx = m.vz = 0;
+  Object.assign(ball, { x: clamp(p.x + .15, R - W, W - R), y: R, z: p.z - R - .3, vx: 0, vy: 0, vz: 0, to: null });
+}
+const heroSpot = p => HERO[H.n].red[H.reds.indexOf(p)][2 + H.kicks] || [p.x, p.z];  // where a teammate will be after this kick
+
+// The way of a kick: a smooth curve from the ball to (x, z). bend: how far it swings out. y: how high it crosses the goal line, for a shot.
+function heroPath(x, z, bend = 0, y = null, high = H.high) {
+  const ax = ball.x, az = ball.z, dx = x - ax, dz = z - az, far = Math.hypot(dx, dz) || 1, shot = y !== null;
+  bend = clamp(bend, -far * .3, far * .3); if (Math.abs(bend) < .25) bend = 0;
+  const cx = (ax + x) / 2 - dz / far * bend * 2, cz = (az + z) / 2 + dx / far * bend * 2, n = 48, at = [];
+  const v0 = shot ? high ? 19 : 24 : high ? 13 : clamp(10 + far * .5, 11, 18), arc = high ? shot ? 1.9 : 2.7 : shot ? .35 : 0;
+  let t = 0;
+  for (let i = 0; i <= n; i++) {
+    const u = i / n, k = 1 - u, p = { x: clamp(k * k * ax + 2 * u * k * cx + u * u * x, R - W, W - R), z: k * k * az + 2 * u * k * cz + u * u * z, y: R + (shot ? (y - R) * u : 0) + arc * 4 * u * k };
+    if (i) { const q = at[i - 1]; t += Math.hypot(p.x - q.x, p.z - q.z) / (shot || high ? v0 : v0 + (6 - v0) * u); }
+    p.t = t; at.push(p);
+  }
+  return { at, shot, high, bend, x, z, y };
+}
+// Turn a drawing into a kick. pts: points on the grass. goal: where the drawing ended on the face of the goal, if it did.
+function heroPlan(pts, goal) {
+  const end = goal || pts[pts.length - 1]; if (!end) return null;
+  let x = end.x, z = goal ? -L : clamp(end.z, .5 - L, L - .5), y = goal ? Math.max(R, goal.y) : null;
+  if (!goal) x = clamp(x, .5 - W, W - .5);
+  const dx = x - ball.x, dz = z - ball.z, far = Math.hypot(dx, dz); if (far < .8) return null;
+  let bend = 0;
+  for (const p of pts) { const o = ((p.z - ball.z) * dx - (p.x - ball.x) * dz) / far, along = ((p.x - ball.x) * dx + (p.z - ball.z) * dz) / far; if (along > 0 && along < far && Math.abs(o) > Math.abs(bend)) bend = o; }
+  if (!goal && z < -4 && dz < 0 && H.reds.every(m => m === holder || (Math.hypot(m.x - x, m.z - z) > 3 && Math.hypot(heroSpot(m)[0] - x, heroSpot(m)[1] - z) > 3))) {
+    const gx = x + dx / dz * (-L - z); if (Math.abs(gx) < GOAL) { x = gx; z = -L; y = .6; }                       // a flick towards goal is a shot
+  }
+  return heroPath(x, z, bend, y);
+}
+function heroKick(plan) {
+  if (!heroOn() || !plan) return;
+  const p = holder, spots = new Map(H.reds.map(m => [m, heroSpot(m)]));
+  Object.assign(H, { phase: 'fly', plan, t: 0, i: 0, loose: 0, by: p, spots, meet: null });
+  holder = null; p.kick = 1; p.fresh = .35; thump(plan.shot ? 190 : 150, plan.shot ? .6 : .4);
+  if (plan.shot) Object.assign(H, { gx: plan.x, gy: plan.y, bend: plan.bend, lob: plan.high });
+  else {
+    const by = m => Math.hypot(spots.get(m)[0] - plan.x, spots.get(m)[1] - plan.z), m = H.reds.filter(m => m !== p).sort((a, b) => by(a) - by(b))[0];
+    if (m && by(m) < 4.5) { H.meet = m; spots.set(m, [plan.x, plan.z]); }
+    H.wasBack = plan.z > ball.z + .8;
+  }
+  H.kicks++; H.high = false;
+}
+function heroRun(p, x, z, fast, dt) {
+  const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz), v = Math.min(fast, d * 8), k = 1 - Math.exp(-dt * 14);
+  p.vx += (d ? dx / d * v - p.vx : -p.vx) * k; p.vz += (d ? dz / d * v - p.vz : -p.vz) * k; p.x += p.vx * dt; p.z += p.vz * dt;
+}
+function heroEnd(text, won) {
+  H.phase = 'done'; H.won = won ? 1 : 0; say(text); party = won ? 1 : -1; timer = won ? 2 : 1.25;
+  if (won) {
+    cheer = 2; roar(); inNet = -1;
+    const got = heroAims(H.n).reduce((sum, a, i) => sum + (AIMS[a][1](H) ? 1 << i : 0), 0);
+    H.got = got; heroStars[H.n] = (heroStars[H.n] || 0) | got; for (let i = 0; i < H.n; i++) heroStars[i] = heroStars[i] || 0;
+    try { localStorage.setItem('soccer-hero', JSON.stringify(heroStars)); } catch {}
+    after = () => { state = 'over'; say(''); whistle(); show(); };
+  } else after = heroStart;
+}
+function heroStep(dt) {
+  if (timer > 0) {
+    timer -= dt; moveBall(dt);
+    if (H.won) H.reds.forEach((m, i) => heroRun(m, H.by.x + Math.cos(i * 2.1) * (m === H.by ? 0 : 1.2), H.by.z + Math.sin(i * 2.1) * (m === H.by ? 0 : 1.2), 5, dt)); else for (const m of [...H.reds, ...H.blues, cpu]) m.vx = m.vz = 0;
+    if (timer <= 0) { const f = after; after = null; f(); }
+    return;
+  }
+  elapsed += dt;
+  if (H.phase !== 'fly') return;
+  const { at, shot } = H.plan, last = at[at.length - 1], ox = ball.x, oy = ball.y, oz = ball.z;
+  H.t += dt; H.by.fresh -= dt;
+  while (H.i < at.length - 2 && at[H.i + 1].t < H.t) H.i++;
+  if (H.t < last.t) {
+    const a = at[H.i], b = at[H.i + 1], u = clamp((H.t - a.t) / (b.t - a.t || 1), 0, 1);
+    ball.x = a.x + (b.x - a.x) * u; ball.y = a.y + (b.y - a.y) * u; ball.z = a.z + (b.z - a.z) * u;
+    ball.vx = (ball.x - ox) / dt; ball.vy = (ball.y - oy) / dt; ball.vz = (ball.z - oz) / dt;
+  } else if (shot) {
+    Object.assign(ball, { x: last.x, y: last.y, z: -L });
+    const wide = Math.abs(last.x) > GOAL - R * .6, over = last.y > BAR - R * .6;
+    if (!wide && !over) { ball.z = -past() - .02; ball.vz *= .6; ball.vx *= .4; return heroEnd('GOAL!', true); }
+    const post = (Math.abs(Math.abs(last.x) - GOAL) < R && !over) || (Math.abs(last.y - BAR) < R && !wide);
+    ball.vz *= -.4; ball.z = -L + R + .05; if (post) thump(620, .5);
+    return heroEnd(post ? 'Hit the post!' : over ? 'Over!' : 'Wide!', false);
+  } else {                                                      // a pass that has not been picked up yet
+    H.loose += dt; const slow = Math.exp(-dt * 2.2); ball.vx *= slow; ball.vz *= slow;
+    ball.x = clamp(ball.x + ball.vx * dt, R - W, W - R); ball.z = clamp(ball.z + ball.vz * dt, R - L, L - R); ball.y = Math.max(R, ball.y - 6 * dt);
+    if (H.loose > 1.4) return heroEnd('Nobody there!', false);
+  }
+  for (const m of H.reds) {
+    const [x, z] = m === H.meet && H.t > last.t ? [ball.x, ball.z] : H.spots.get(m);
+    if (m !== H.by || H.t > .4) heroRun(m, m === H.by && !HERO[H.n].red[H.reds.indexOf(m)][1 + H.kicks] ? m.x : x, m === H.by && !HERO[H.n].red[H.reds.indexOf(m)][1 + H.kicks] ? m.z : z, 7, dt);
+    if (!shot && (m !== H.by || m.fresh < -.5) && Math.hypot(m.x - ball.x, m.z - ball.z) < .95 && ball.y < 1.6) {
+      H.passes++; if (H.plan.high) H.chips++; if (H.wasBack) H.backs++;
+      thump(140, .3); return heroTake(m);
+    }
+  }
+  for (const m of H.blues) {                                    // defenders run to the first place where they can cut the ball out
+    if (m.pace && H.t > .15) {
+      let to = null;
+      for (let i = H.i; i < at.length; i += 3) if (at[i].y < 1.7 && (Math.hypot(at[i].x - m.x, at[i].z - m.z) - .5) / m.pace < at[i].t - H.t) { to = at[i]; break; }
+      if (!to && !shot) to = H.t > last.t ? ball : last;
+      if (to) heroRun(m, to.x, to.z, m.pace, dt); else heroRun(m, m.x, m.z, 0, dt);
+    }
+    if (Math.hypot(m.x - ball.x, m.z - ball.z) < .62 && ball.y < 1.75) {
+      m.kick = 1; thump(170, .5); ball.vx *= -.3; ball.vz *= -.3; ball.vy = 2; owner = -1; return heroEnd(shot ? 'Blocked!' : 'Cut out!', false);
+    }
+  }
+  const lv = HERO[H.n], slope = ball.vx / (ball.vz || -1);        // the keeper goes where the ball seems to be heading, so a curve can fool them
+  if (shot) { if (H.t > .13) heroRun(cpu, clamp(ball.x + slope * (cpu.z - ball.z), .3 - GOAL, GOAL - .3), cpu.z, lv.keep, dt); }
+  else heroRun(cpu, heroGuard(), .9 - L + (lv.out || 0), 3, dt);
+  if (Math.abs(ball.z - cpu.z) < .45 && Math.abs(ball.x - cpu.x) < ARMS + .15 && ball.y < TALL) {
+    cpu.kick = .5; thump(130, .6); ball.vz = Math.abs(ball.vz) * .35; ball.vx += (ball.x - cpu.x) * 5; ball.vy = 3; owner = -1;
+    return heroEnd(shot ? 'Saved!' : 'Keeper\'s ball!', false);
+  }
+}
+// The straight kick for a tap: to a teammate's next spot, to a place in the goal, or just there
+const heroTo = m => heroPath(...heroSpot(m));
+
 function clearExtras() { ball = first; spare = null; rule = ''; R = BALL; fx = []; pickup = null; pickupIn = 4; owner = 0; }
 function newGame() {
+  if (mode === 'hero') { H.tries = 0; clearExtras(); heroStart(); whistle(); return; }
   if (mode === 'cup' && state === 'over') round = us > them && round < CUP.length - 1 ? round + 1 : 0;
   us = them = elapsed = 0; record = false; clearExtras(); kicks = { us: [], them: [] };
   clock = mode === 'timed' ? MATCH_TIME : mode === 'targets' ? TARGET_TIME : 0;
   Object.assign(me, keeperAt(1)); Object.assign(cpu, keeperAt(-1));
-  mates.forEach(m => Object.assign(m, mateAt(m.side, m.slot, shape[m.side].at[m.slot])));
+  mates.forEach(m => Object.assign(m, mateAt(m.side, m.slot, shape[m.side].at[m.slot]), { off: false }));
   timer = 0; after = null; aimX = 0; newShape(1); newShape(-1);
   if (mode === 'crazy') newRule();
   if (drill()) nextKick(); else serve(Math.random() < .5 ? 1 : -1);
@@ -947,6 +1153,7 @@ function go() {
     wakeSound(); if (guest()) { net.again++; return; }
   }
   wakeSound();
+  if (mode === 'hero' && state === 'over' && H.n < HERO.length - 1) H.n++;
   if (state === 'menu' || state === 'over') newGame();
   state = 'playing'; keys = {}; keys2 = {}; show();
 }
@@ -957,8 +1164,8 @@ function menu() {
   us = them = 0; holder = null; timer = 0; after = null; inNet = 0; say('');
   Object.assign(ball, { x: 0, y: R, z: 0, vx: 0, vy: 0, vz: 0 });
   Object.assign(me, keeperAt(1)); Object.assign(cpu, keeperAt(-1));
-  mates.forEach(m => Object.assign(m, mateAt(m.side, m.slot, shape[m.side].at[m.slot])));
-  state = 'menu'; show();
+  mates.forEach(m => Object.assign(m, mateAt(m.side, m.slot, shape[m.side].at[m.slot]), { off: false }));
+  state = 'menu'; H.phase = 'aim'; H.plan = null; show();
 }
 
 // ---- Sound, made in code so there are no files to load ----
@@ -1328,6 +1535,21 @@ function build() {
   add(new THREE.SphereGeometry(.13, 14, 10), gold, 0, .75, 0, ring, false);
   const mark = add(new THREE.TorusGeometry(.55, .06, 8, 36).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#3fe0f5' }), 0, .05, 0, scene, false);
   scene.add(guide);
+  // Hero: the drawn kick, and dotted lines to where teammates will run
+  const beads = (n, color, r) => { const m = new THREE.InstancedMesh(new THREE.SphereGeometry(r, 10, 8), new THREE.MeshBasicMaterial({ color }), n); m.frustumCulled = false; m.visible = false; scene.add(m); return m; };
+  const kickLine = beads(49, '#ffe14d', .11), runLine = beads(60, '#ffffff', .07), bead = new THREE.Object3D();
+  const goalSpots = Array.from({ length: 3 }, () => { const m = new THREE.Mesh(new THREE.TorusGeometry(.5, .05, 8, 30).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffffff' })); m.visible = false; scene.add(m); return m; });
+  function heroMarks(on) {
+    const plan = on ? H.plan : null; kickLine.visible = !!plan; runLine.visible = on;
+    if (plan) { plan.at.forEach((p, i) => { bead.position.set(p.x, Math.max(.08, p.y - R + .1), p.z); bead.scale.setScalar(i === 48 ? 2.4 : i % 2 ? .001 : 1); bead.updateMatrix(); kickLine.setMatrixAt(i, bead.matrix); }); kickLine.instanceMatrix.needsUpdate = true; }
+    let n = 0; const others = on ? H.reds.filter(m => m !== holder) : [];
+    goalSpots.forEach((o, i) => {
+      const m = others[i]; o.visible = !!m; if (!m) return;
+      const [x, z] = heroSpot(m), d = Math.hypot(x - m.x, z - m.z); o.position.set(x, .05, z); o.scale.setScalar(1 + Math.sin(performance.now() / 160) * .06);
+      for (let k = .5; k < d - .4 && n < 60; k += .45) { bead.position.set(m.x + (x - m.x) * k / d, .06, m.z + (z - m.z) * k / d); bead.scale.setScalar(1); bead.updateMatrix(); runLine.setMatrixAt(n++, bead.matrix); }
+    });
+    runLine.count = n; runLine.instanceMatrix.needsUpdate = true;
+  }
 
   // Boards for target practice
   const signs = boards.map((b, i) => {
@@ -1348,11 +1570,33 @@ function build() {
     o.receiveShadow = false; return o;
   });
 
+  // Hero camera: as close as it can be with the ball, your players and the whole goal in the picture
+  const eye = new THREE.Vector3(), aimAt = new THREE.Vector3(), probe = new THREE.PerspectiveCamera(); let shot = null, wasHero = false;
+  function heroCamera(dt) {
+    const on = mode === 'hero' && state !== 'menu';
+    if (!on) { if (wasHero) { wasHero = false; camera.fov = 45; fit(); } return; }
+    const key = H.phase === 'aim' ? H.n + '/' + H.kicks + '/' + innerWidth + '/' + innerHeight : shot;
+    if (key !== shot) {
+      shot = key; const tall = innerHeight > innerWidth, pts = [[ball.x, 0, ball.z + 1.2], [-GOAL - .4, 0, -L], [GOAL + .4, BAR + .5, -L]];
+      for (const m of H.reds) { const [x, z] = heroSpot(m); pts.push([m.x, 0, m.z + .5], [m.x, 1.9, m.z], [x, 0, z + .5]); }
+      const xs = pts.map(p => p[0]), back = Math.max(...pts.map(p => p[2])), mid = (Math.min(...xs) + Math.max(...xs)) / 2, rise = tall ? .72 : .5;
+      Object.assign(probe, { fov: tall ? 56 : 42, aspect: innerWidth / innerHeight }); probe.updateProjectionMatrix();
+      for (let d = 6; d < 60; d += .5) {
+        eye.set(mid, d * rise, back + d * .75); aimAt.set(mid, 0, back * .55 - L * .45 + (tall ? 1.5 : 0)); probe.position.copy(eye); probe.lookAt(aimAt); probe.updateMatrixWorld();
+        if (pts.every(p => { spot0.set(...p).project(probe); return Math.abs(spot0.x) < .9 && spot0.y < (tall ? .47 : .72) && spot0.y > (tall ? -.5 : -.6); })) break;
+      }
+      if (!wasHero) { camera.position.copy(eye); looking.copy(aimAt); }
+      wasHero = true; camera.fov = probe.fov; camera.aspect = probe.aspect; camera.updateProjectionMatrix();
+    }
+    const k = calm.matches ? 1 : 1 - Math.exp(-dt * 5); if (!(H.phase === 'aim' && H.plan)) { camera.position.lerp(eye, k); looking.lerp(aimAt, k); }
+    camera.lookAt(looking);
+  }
+  const spot0 = new THREE.Vector3(), looking = new THREE.Vector3();
   let view = 20, light = false;
   function fit() {
     const w = innerWidth, h = innerHeight;
     renderer.setPixelRatio(Math.min(devicePixelRatio || 1, light ? 1 : 2)); renderer.setSize(w, h, false);
-    camera.aspect = w / h;
+    camera.aspect = w / h; shot = null;
     const d = view = Math.max(19, (W + .9) / (Math.tan(Math.PI / 8) * camera.aspect)); // whole width always in view
     camera.position.set(0, d * .64, L * .85 + d * .78);
     camera.lookAt(0, 0, w > h ? 1 : 0);
@@ -1478,8 +1722,30 @@ function build() {
     }
     return best;
   }
+  // Hero: the drawing. The end can be on the grass or on the face of the goal.
+  const face = new THREE.Plane(new THREE.Vector3(0, 0, 1), L);
+  let ink = null;                                                // { pts, goal, sx, sy, far }
+  function draw(e) {
+    ray.setFromCamera({ x: e.clientX / innerWidth * 2 - 1, y: 1 - e.clientY / innerHeight * 2 }, camera);
+    const grass = ray.ray.intersectPlane(ground, spot), g = grass && spot.z > -L ? { x: spot.x, z: spot.z } : null;
+    ink.goal = null;
+    if (g) { const q = ink.pts[ink.pts.length - 1]; if (!q || Math.hypot(q.x - g.x, q.z - g.z) > .15) ink.pts.push(g); }
+    else if (ray.ray.intersectPlane(face, spot)) ink.goal = { x: spot.x, y: spot.y };
+    ink.far = Math.max(ink.far, Math.hypot(e.clientX - ink.sx, e.clientY - ink.sy));
+    H.redraw = () => { if (ink) H.plan = ink.far > 16 ? heroPlan(ink.pts, ink.goal) : null; };
+    H.redraw();
+  }
+  function tap(e) {                                              // no drawing: a straight kick to whatever was tapped
+    let best = null, d0 = Math.max(40, innerHeight * .06);
+    for (const m of H.reds) if (m !== holder) for (const [x, z] of [[m.x, m.z], heroSpot(m)]) {
+      const q = spot.set(x, .8, z).project(camera), d = Math.hypot((q.x + 1) / 2 * innerWidth - e.clientX, (1 - q.y) / 2 * innerHeight - e.clientY);
+      if (d < d0) { d0 = d; best = m; }
+    }
+    return best ? heroTo(best) : heroPlan(ink.pts.slice(-1), ink.goal);
+  }
   let away = false;                                              // the mouse has left the keeper since your team got the ball
   $('view').addEventListener('pointermove', e => {
+    if (mode === 'hero') { if (ink && ink.id === e.pointerId && heroOn()) draw(e); return; }
     point(e);
     if (e.pointerType !== 'mouse') return;
     const m = aiming() === 1 ? under(e) : null;
@@ -1489,6 +1755,7 @@ function build() {
   $('view').addEventListener('pointerdown', e => {
     $('view').setPointerCapture(e.pointerId);
     touching = e.pointerType !== 'mouse';
+    if (mode === 'hero') { if (heroOn() && !ink) { ink = { id: e.pointerId, pts: [], goal: null, sx: e.clientX, sy: e.clientY, far: 0 }; H.pick = null; draw(e); } return; }
     if (touching) {
       const p = mode === 'duel' && e.clientY < innerHeight * .45 ? cpu : me; // two players share the screen
       fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, ay: e.clientY, p, on: aiming() === p.side ? holder : null }); p.aim = { x: p.x, z: p.z };
@@ -1497,6 +1764,10 @@ function build() {
     if (!touching && aiming() === 1) { if (to) passNow(to); else shootNow(); }  // click to shoot, or on a teammate to pass
   });
   for (const n of ['pointerup', 'pointercancel']) $('view').addEventListener(n, e => {
+    if (ink && ink.id === e.pointerId) {
+      if (n === 'pointerup' && heroOn()) heroKick(ink.far > 16 ? H.plan : tap(e));
+      ink = null; H.redraw = null; if (H.phase === 'aim') H.plan = null; return;
+    }
     const f = fingers.get(e.pointerId);
     const to = f && n === 'pointerup' && aiming() === f.p.side && f.on === holder && Math.hypot(e.clientX - f.sx, e.clientY - f.sy) < 14 && under(e);
     if (to) passNow(to);
@@ -1523,8 +1794,9 @@ function build() {
     if (state !== 'paused') {
       seconds += dt; cheer = Math.max(0, cheer - dt);
       pose(red, me, dt, 0); pose(blue, cpu, dt, 1); team.forEach((k, i) => pose(k, mates[i], dt, i + 1));
+      heroCamera(dt); heroMarks(heroOn());
       const targets = mode === 'targets' && state !== 'menu';
-      blue.g.visible = !targets && !champion(); team.forEach((k, i) => { k.g.visible = !targets || i < 4; });
+      blue.g.visible = !targets && !champion(); team.forEach((k, i) => { k.g.visible = !mates[i].off && (!targets || i < 4); }); red.g.visible = !(mode === 'hero' && state !== 'menu');
       signs.forEach((g, i) => {
         const b = boards[i]; g.visible = targets;
         g.position.set(b.x, 0, b.z);
@@ -1543,9 +1815,9 @@ function build() {
       }
       for (const e of [-1, 1]) goals[e].scale.x += (goalAt(e) / GOAL - goals[e].scale.x) * Math.min(1, dt * 10);
       for (const b of ends) { const w = W - GOAL * goals[b.e].scale.x; b.o.scale.x = w / (W - GOAL); b.o.position.x = b.x * (W - w / 2); }
-      const kitWant = mode === 'cup' ? round + 1 : guest() ? 9 : 0;
+      const kitWant = mode === 'cup' ? round + 1 : mode === 'hero' && H.n > 9 ? H.n > 19 ? 3 : 2 : guest() ? 9 : 0;
       if (kitWant !== kitNow) {
-        kitNow = kitWant; const c = CUP[round];
+        kitNow = kitWant; const c = CUP[(kitNow - 1) % 3];
         const them = kitNow === 9 ? RED : kitNow ? c : BLUE, ours = kitNow === 9 ? BLUE : RED; // a friend who joins plays in blue
         for (const k of [blue, ...team.slice(4)]) k.kit(them.shirt, them.shorts);
         for (const k of [red, ...team.slice(0, 4)]) k.kit(ours.shirt, ours.shorts);
@@ -1583,9 +1855,11 @@ function build() {
       : touching ? (duel ? 'drag and let go to shoot, tap a teammate to pass' : 'Drag and let go to shoot, pull down to pass back. Or tap a teammate')
       : duel ? (side > 0 ? 'aim, Space to shoot, E to pass, Q to pass back' : 'left and right to aim, Enter to shoot, right Shift to pass') : 'Click to shoot, or click a teammate to pass. Keys: E pass, Q pass back')
       : mode === 'pens' && shotSide < 0 && state === 'playing' ? 'Move to save the kick!' : '';
+    const heroTip = mode === 'hero' && heroOn() ? H.plan ? 'Let go to kick' : H.kicks ? 'Your turn again: pass or shoot' : H.n > 1 ? HERO[H.n].s : H.reds.length > 1 ? 'Draw a line to a teammate, then to the goal' : 'Draw a line from the ball into the goal' : '';
+    $('high').hidden = !heroTip; $('high').setAttribute('aria-pressed', H.high);
     if (!holder) away = false;
     showInfo();
-    if ($('tip').textContent !== tip) $('tip').textContent = tip;
+    if ($('tip').textContent !== (heroTip || tip)) $('tip').textContent = heroTip || tip;
     $('pass').hidden = drill() || !(side === 1 || (duel && side === -1));
     renderer.render(scene, camera);
     requestAnimationFrame(frame);
@@ -1610,6 +1884,12 @@ addEventListener('keydown', e => {
     const k = KEYS[e.code], s = blue && e.code.startsWith('Arrow') ? -1 : 1;
     if (aiming() === s && (k === 'up' || k === 'down')) { back = k === (s > 0 ? 'down' : 'up'); hover = null; }
   }
+  if (mode === 'hero' && state === 'playing' && e.target.tagName !== 'BUTTON') {   // without a mouse: left and right choose where to kick, Space kicks
+    const k = KEYS[e.code], all = heroOn() ? [...H.reds.filter(m => m !== holder).map(heroTo), ...[-3.2, 0, 3.2].map(x => heroPath(x, -L, 0, 1))] : [];
+    if (k) { e.preventDefault(); if (all.length && k !== 'up' && k !== 'down') { H.pick = ((H.pick ?? 0) + (k === 'left' ? -1 : 1) + all.length) % all.length; H.plan = all[H.pick]; } return; }
+    if (e.code === 'KeyH' && !e.repeat) { $('high').click(); if (H.plan && all.length) H.plan = all[(H.pick ?? 0) % all.length]; return; }
+    if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); if (!e.repeat && H.plan) heroKick(H.plan); return; }
+  }
   if (KEYS[e.code]) { e.preventDefault(); (blue && e.code.startsWith('Arrow') ? keys2 : keys)[KEYS[e.code]] = true; }
   else if (e.code === 'KeyQ') { if (!e.repeat && aiming() === 1) passNow(passPick(true)); }
   else if (e.code === 'KeyE' || e.code === 'ShiftRight') { if (!e.repeat && aiming() === (blue && e.code === 'ShiftRight' ? -1 : 1)) passNow(); }
@@ -1630,7 +1910,10 @@ $('back').onclick = e => { e.currentTarget.blur(); if (aiming() === 1 || mode ==
 $('go').onclick = e => { go(); e.currentTarget.blur(); };
 $('pause').onclick = e => { pause(); e.currentTarget.blur(); };
 $('sound').onclick = e => { muted = !muted; e.currentTarget.textContent = muted ? 'Unmute' : 'Mute'; e.currentTarget.blur(); };
-$('quit').onclick = () => { if (net) endNet(); else menu(); };
+$('quit').onclick = () => { if (net) return endNet(); if (mode === 'hero' && state === 'menu') mode = 'classic'; menu(); };
+$('again').onclick = () => { newGame(); state = 'playing'; show(); };
+$('map').onclick = e => { const b = e.target.closest('button'); if (b && !b.disabled) { H.n = +b.dataset.n; show(); $('map').querySelector('[data-n="' + H.n + '"]').focus({ preventScroll: true }); } };
+$('high').onclick = e => { if (heroOn()) { H.high = !H.high; if (H.redraw) H.redraw(); } e.currentTarget.blur(); };
 $('create').onclick = () => goOnline('host', newCode());
 $('join').onclick = () => {
   const code = $('friendCode').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -1648,7 +1931,7 @@ $('copy').onclick = async () => {
   try { await navigator.clipboard.writeText(link); note('Link copied. Send it to your friend, and keep this page open.'); }
   catch { note('Send your friend this link: ' + link); }
 };
-$('modes').onclick = e => { if (e.target.dataset.m) { if (net) endNet(); mode = e.target.dataset.m; note(''); menu(); } };
+$('modes').onclick = e => { if (e.target.dataset.m) { if (net) endNet(); mode = e.target.dataset.m; note(''); if (mode === 'hero') { const n = HERO.findIndex((_, i) => !starsOf(i)[0]); H.n = n < 0 ? 0 : n; } menu(); $('menu').scrollTop = 0; } };
 $('levels').onclick = e => { if (e.target.dataset.l) { level = e.target.dataset.l; show(); } };
 addEventListener('blur', () => { keys = {}; keys2 = {}; if (mode !== 'online') pause(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && mode !== 'online') pause(); if (!document.hidden && net && net.wake) net.wake(); });
@@ -1661,7 +1944,7 @@ function start(d) {
   if (invite) { mode = 'online'; $('friendCode').value = invite[1].toUpperCase(); note('Your friend invited you. Press Join to play!'); }
   else if (d?.level) {
     ({ us, them, level, state, mode = 'classic', clock = 0, elapsed = 0, kicks = kicks, round = 0 } = d);
-    if (mode === 'online') state = 'menu';
+    if (mode === 'online' || mode === 'hero') state = 'menu';
     if (state === 'playing' || state === 'paused') {
       if (!drill() && mode !== 'timed' && mode !== 'survival' && Math.max(us, them) >= goalsToWin()) state = 'over';
       else { state = 'paused'; if (mode === 'crazy') newRule(); if (drill()) nextKick(); else serve(1); }
