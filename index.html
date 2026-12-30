@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Soccer pong</title>
-<meta name="claude:search" content="A 3D soccer game that plays like Pong. Run a red goalkeeper around the penalty box and charge at the bouncing ball to shoot it past the blue computer keeper. A gentle touch passes to one of two teammates, whose shot the player then aims at a target in the goal, and a fast run makes a hard shot. A sunny stadium with a striped pitch and a crowd, five modes (classic, timed match, penalty shootout, survival and target practice), three difficulty levels, and keyboard, mouse or touch controls. Also like air hockey or table football.">
+<meta name="claude:search" content="A 3D soccer game that plays like Pong. Run a red goalkeeper around the penalty box and charge at the bouncing ball to shoot it past the blue computer keeper. A gentle touch passes to one of two teammates, whose shot the player then aims at a target in the goal, and a fast run makes a hard shot. A sunny stadium with a striped pitch and a crowd, nine modes (classic, timed, penalty shootout, survival, targets, power-ups, tournament, crazy rules and two players on one screen), three difficulty levels, and keyboard, mouse or touch controls. Also like air hockey or table football.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;900&display=swap">
 <style>
@@ -25,6 +25,7 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
 button:disabled{opacity:.55;cursor:default}
 nav{display:flex;gap:8px}
 #shout{position:fixed;inset:20% 0 auto;text-align:center;font-weight:900;font-size:clamp(52px,14vw,130px);line-height:1;color:#fff;-webkit-text-stroke:.09em var(--ink);paint-order:stroke fill;pointer-events:none}
+#shout.long{font-size:clamp(34px,9vw,80px)}
 #tip{position:fixed;left:50%;bottom:max(20px,5vh);transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);padding:10px 18px;border-radius:12px;background:var(--ink);color:#fff;font-weight:700;text-align:center;pointer-events:none}
 #tip:empty{display:none}
 #menu{position:fixed;left:50%;bottom:max(12px,3vh);transform:translateX(-50%);width:min(420px,100% - 32px);max-height:calc(100% - 84px);overflow-y:auto;display:grid;gap:12px;padding:20px;border-radius:18px;background:#fff;text-align:center}
@@ -35,11 +36,10 @@ p{margin:0}
 #info i{display:inline-block;width:13px;height:13px;margin-right:4px;border-radius:50%;border:2px solid #fff;vertical-align:-1px}
 #info i.y{background:#ffe14d;border-color:#ffe14d}#info i.n{background:#d92332;border-color:#d92332}
 #info div{display:flex;align-items:center;min-height:24px}#info div b{width:40px}
-#modes{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
-#modes button{grid-column:span 2;background:#e6ebf4;padding:8px 2px;font-size:15px}
-#modes button:nth-child(-n+2){grid-column:span 3}
+#modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#modes button{background:#e6ebf4;padding:8px 2px;font-size:15px}
 #modes button[aria-pressed=true]{background:var(--blue);color:#fff}
-#modes[hidden],#quit[hidden]{display:none}
+#modes[hidden],#quit[hidden],#levels[hidden]{display:none}
 #quit{background:#e6ebf4}
 #levels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 #levels button{background:#e6ebf4;padding:8px 4px}
@@ -58,7 +58,7 @@ p{margin:0}
 <div id="tip"></div>
 <section id="menu">
   <h1 id="title">Soccer pong</h1>
-  <div id="modes" role="group" aria-label="Game mode"><button data-m="classic">Classic</button><button data-m="timed">Timed match</button><button data-m="pens">Penalties</button><button data-m="survival">Survival</button><button data-m="targets">Targets</button></div>
+  <div id="modes" role="group" aria-label="Game mode"><button data-m="classic">Classic</button><button data-m="timed">Timed</button><button data-m="pens">Penalties</button><button data-m="survival">Survival</button><button data-m="targets">Targets</button><button data-m="power">Power-ups</button><button data-m="cup">Tournament</button><button data-m="crazy">Crazy</button><button data-m="duel">2 players</button></div>
   <p id="text">Move with the arrow keys, mouse or a finger. Touch the ball gently to pass, or charge at it to shoot. First to 5 goals wins.</p>
   <div id="levels" role="group" aria-label="Difficulty"><button data-l="easy">Easy</button><button data-l="normal">Normal</button><button data-l="hard">Hard</button></div>
   <button id="go">Kick off</button>
@@ -68,7 +68,8 @@ p{margin:0}
 <script>
 {
 // ---- Settings: easy things to change ----
-const GOALS_TO_WIN = 5;          // Classic
+const GOALS_TO_WIN = 5;          // most modes
+const CUP_GOALS = 3;             // Tournament matches
 const MATCH_TIME = 120;          // Timed match, in seconds
 const KICKS = 5;                 // Penalties: kicks each, before sudden death
 const LIVES = 3, FASTER = .008;  // Survival: goals you can let in, and how much the ball speeds up each second
@@ -89,45 +90,83 @@ const LEVELS = {                 // speed: sideways. power: charge at the ball. 
 };
 
 // ---- Rules: x is left/right, y is up, z is up/down the pitch. You defend z = +10. ----
-const W = 5.5, L = 10, R = .38, GOAL = 3.5, BAR = 2.3, NET = 1.4;
+const W = 5.5, L = 10, BALL = .38, GOAL = 3.5, BAR = 2.3, NET = 1.4;
 const BOX = { x: 3.75, front: 6.1, back: 9.3 };  // where a keeper may stand
 const ARMS = 1.05, BODY = .32, TALL = 2.1;       // keeper size
+let R = BALL;                    // ball size, which Crazy mode can change
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
-const ball = { x: 0, y: R, z: 0, vx: 0, vy: 0, vz: 0 };
-const keeperAt = side => ({ x: 0, z: side * 8.6, vx: 0, vz: 0, kick: 0, side, err: 0, arms: ARMS });
-const mateAt = (side, home) => ({ x: home, z: side * 3, home, vx: 0, vz: 0, kick: 0, side, arms: .3, mate: true, hold: 0, rest: 0 });
+const first = { id: 0, x: 0, y: R, z: 0, vx: 0, vy: 0, vz: 0 }, second = { ...first, id: 1 };
+let ball = first;             // the ball being worked on
+const keeperAt = side => ({ x: 0, z: side * 8.6, vx: 0, vz: 0, kick: 0, side, err: 0, arms: ARMS, aim: null }); // aim: the spot the mouse or finger points to
+const mateAt = (side, home) => ({ x: home, z: side * 3, home, vx: 0, vz: 0, kick: 0, side, arms: .3, aim: null, mate: true, hold: 0, rest: 0 });
 const me = keeperAt(1), cpu = keeperAt(-1);
 const mates = [mateAt(1, -2.8), mateAt(1, 2.8), mateAt(-1, -2.8), mateAt(-1, 2.8)];
 let holder = null, owner = 0; // who has the ball at their feet, and which side touched it last
 let us = 0, them = 0, level = 'normal', state = 'menu'; // menu, playing, paused, over
-let mode = 'classic';         // classic, timed, pens, survival, targets
+let mode = 'classic';         // classic, timed, pens, survival, targets, power, cup, crazy, duel
+// Tournament
+const CUP = [
+  { stage: 'Quarter-final', team: 'Yellow Hornets', level: 'easy', shirt: '#f2b90f', shorts: '#1b1b22' },
+  { stage: 'Semi-final', team: 'Purple Storm', level: 'normal', shirt: '#7a35c9', shorts: '#ffffff' },
+  { stage: 'Final', team: 'Black Panthers', level: 'hard', shirt: '#22242c', shorts: '#22242c' }
+];
+let round = 0;
+const champion = () => mode === 'cup' && state === 'over' && round === CUP.length - 1 && us > them;
+const skill = () => LEVELS[mode === 'cup' ? CUP[round].level : mode === 'duel' ? 'normal' : level];
+// Crazy: a new silly rule after every goal
+const RULES = { moon: 'Moon gravity', giant: 'Giant ball', two: 'Two balls', tiny: 'Tiny keepers' };
+let rule = '';
+// Two balls: the other ball waits here with everything known about it, and swap() trades places.
+let spare = null;
+function swap() { const o = spare; spare = { ball, holder, owner, inNet, idle }; ({ ball, holder, owner, inNet, idle } = o); }
+// Power-ups: knock the ball into one, and your team gets it
+const POWERS = {
+  giant: { name: 'Giant keeper', shout: 'GIANT!', time: 9, color: '#d92332' },
+  goal: { name: 'Huge goal', shout: 'HUGE GOAL!', time: 9, color: '#1f5fd0' },
+  fire: { name: 'Fireball', shout: 'FIREBALL!', time: 9, color: '#ff7a1a' },
+  freeze: { name: 'Freeze', shout: 'FREEZE!', time: 3.5, color: '#4cc9f0' },
+  slow: { name: 'Slow motion', shout: 'SLOW-MO!', time: 9, color: '#7a35c9' }
+};
+let fx = [], pickup = null, pickupIn = 4, noteLeft = 0;
+const has = (kind, side) => fx.some(e => e.kind === kind && e.side === side);
+const frozen = side => has('freeze', -side);
+const sizeOf = p => p.mate ? 1 : rule === 'tiny' ? .6 : has('giant', p.side) ? 1.6 : 1;
+const goalAt = end => GOAL * (has('goal', -end) ? 1.35 : 1);   // half the width of the goal at that end
+const past = () => L + Math.min(R, .45);                         // how far in counts as a goal
 let clock = 0, elapsed = 0, flight = 0, shotSide = 1, turns = 0, best = {};
 let kicks = { us: [], them: [] };
 const drill = () => mode === 'pens' || mode === 'targets'; // modes that are one kick at a time
 const boards = [{ w: 1.7, points: 10, z: -9.75 }, { w: 1.2, points: 20, z: -9.4 }, { w: .8, points: 30, z: -9.05 }]
   .map((b, i) => ({ ...b, x: (i - 1) * 2, dir: i % 2 ? 1 : -1, down: 0 }));
 try { best = JSON.parse(localStorage.getItem('soccer-best')) || {}; } catch {}
+let party = 0;                 // which side is celebrating: 1 red, -1 blue, 0 nobody
 let timer = 0, after = null, inNet = 0, idle = 0, cheer = 0, muted = false;
 let touching = matchMedia('(pointer: coarse)').matches;
 let aimX = 0;                 // where on the goal line your teammate will shoot
-const aiming = () => state === 'playing' && holder !== null && holder.side > 0;
-const setAim = x => { aimX = clamp(x, .5 - GOAL, GOAL - .5); };
-let keys = {}, aim = null; // aim: the spot the mouse or finger points to
+// Which side is aiming a teammate's shot by hand: 1 is red, -1 is blue, 0 is nobody
+const byHand = side => !spare && (side > 0 || mode === 'duel');
+const aiming = () => state === 'playing' && holder && byHand(holder.side) ? holder.side : 0;
+const setAim = x => { const g = goalAt(holder && holder.side < 0 ? 1 : -1) - R - .12; aimX = clamp(x, -g, g); };
+let keys = {}, keys2 = {};    // keys2: blue, when two people play
 
 function serve(toward) {
+  ball = first; R = rule === 'giant' ? .85 : BALL;
   Object.assign(ball, { x: 0, y: 4, z: 0, vx: 0, vy: 0, vz: 0 }); // dropped from the air
-  inNet = idle = owner = 0; holder = null;
+  inNet = idle = owner = party = 0; holder = spare = null;
+  if (rule === 'two') {
+    ball.x = -2;
+    spare = { ball: Object.assign(second, { ...ball, id: 1, x: 2 }), holder: null, owner: 0, inNet: 0, idle: 0 };
+  }
   after = () => {
-    ball.vx = (Math.random() * 2 - 1) * 3;
-    ball.vz = 8 * toward; ball.vy = 3;
-    aimCpu(); $('shout').textContent = ''; whistle();
+    for (const [b, way] of [[first, toward], [second, -toward]]) { b.vx = (Math.random() * 2 - 1) * 3; b.vz = 8 * way; b.vy = 3; }
+    aimCpu(); say(''); whistle();
   };
   timer = 1.3;
 }
-function aimCpu() { cpu.err = (Math.random() * 2 - 1) * LEVELS[level].miss; }
+function aimCpu() { cpu.err = (Math.random() * 2 - 1) * skill().miss; }
 
 // Speed up or slow down towards a wanted speed, and stay inside the box.
 function run(p, vx, vz, grip, dt) {
@@ -140,8 +179,8 @@ function run(p, vx, vz, grip, dt) {
 }
 
 function holdBall(p, dt) {
-  p.vx = p.vz = 0; p.hold -= dt;
-  Object.assign(ball, { x: p.x + .4 * Math.sign(p.home), y: R, z: p.z - p.side * .62, vx: 0, vy: 0, vz: 0 });
+  p.vx = p.vz = 0; p.hold -= dt; p.held += dt;
+  Object.assign(ball, { x: p.x + .4 * Math.sign(p.home), y: R, z: p.z - p.side * (R + .24), vx: 0, vy: 0, vz: 0 });
   if (p.hold <= 0) shoot(p);
 }
 
@@ -149,49 +188,62 @@ function holdBall(p, dt) {
 function moveMates(dt) {
   const v = Math.hypot(ball.vx, ball.vz);
   for (const p of mates) {
+    if (spare && p.home > 0 !== ball.id > 0) continue;        // with two balls, each pair looks after one
     const half = Math.sign(p.home);
     p.rest -= dt;
     if (p === holder) {
       holdBall(p, dt); continue;
     }
-    const d = ball.z * p.side, mine = owner === p.side;
-    let tx = p.home, tz = p.side * 3, fast = p.side > 0 ? 5.5 : LEVELS[level].speed;
+    if (frozen(p.side)) { p.vx = p.vz = 0; continue; }
+    if (timer > 0 && party === p.side) {                       // scorers run off to celebrate
+      const cx = half * 4.3 - p.x, cz = p.side * 1.4 - p.z, n = Math.hypot(cx, cz), go = n > .4 ? 6.5 / n : 0;
+      p.vx = cx * go; p.vz = cz * go; p.x += p.vx * dt; p.z += p.vz * dt; continue;
+    }
+    const d = ball.z * p.side, mine = owner === p.side, duel = mode === 'duel';
+    let tx = p.home, tz = p.side * 3, fast = p.side > 0 || duel ? 5.5 : skill().speed;
     if (mine && v > PASS) tx = p.home;                       // a shot: keep out of the way
     else if (d > .3 && d < 6 && (mine || v < 7)) { tx = ball.x; if (v < 7) tz = ball.z; }
-    else if (p.side < 0 && (aiming() || owner > 0)) { tx = half * LEVELS[level].spread; fast = 4; }
+    else if ((p.side < 0 || duel) && (holder ? holder.side !== p.side : owner === -p.side)) { tx = half * skill().spread; fast = 4; }
     else if (!mine) { tx = p.home + clamp(ball.x - p.home, -1, 1); fast *= .4; }
     tx = half * clamp(tx * half, .5, 4.7); tz = p.side * clamp(tz * p.side, 1, 5.2);
     p.vx = clamp((tx - p.x) * 8, -fast, fast); p.vz = clamp((tz - p.z) * 8, -fast, fast);
     p.x += p.vx * dt; p.z += p.vz * dt;
-    const near = Math.hypot(ball.x - p.x, ball.z - p.z) < .85 && ball.y < 1.7;
+    const near = Math.hypot(ball.x - p.x, ball.z - p.z) < R + .47 && ball.y < 1.7;
     if (near && !holder && timer <= 0 && p.rest <= 0 && v < PASS && (mine || v < 7)) {
-      holder = p; p.hold = p.side > 0 ? AIM_TIME : .55; setAim(0); owner = p.side; thump(140, .2);
+      holder = p; p.held = 0; p.hold = byHand(p.side) ? AIM_TIME : .55; setAim(0); owner = p.side; thump(140, .2);
     }
   }
 }
 function shoot(p) {
-  const way = Math.random() < .4 ? Math.sign(Math.random() - .5) : me.x > 0 ? -1 : 1; // blue mostly aims away from you
-  const dx = (p.side > 0 ? aimX : way * (1.5 + Math.random() * 1.6)) - ball.x, dz = -p.side * L - ball.z, d = Math.hypot(dx, dz);
-  const v = p.side > 0 ? MATE_SHOT : LEVELS[level].shot;
+  const foe = p.side > 0 ? cpu : me, strong = p.side > 0 || mode === 'duel';
+  const way = Math.random() < .4 ? Math.sign(Math.random() - .5) : foe.x > 0 ? -1 : 1; // the computer mostly aims away from the keeper
+  const dx = (byHand(p.side) ? aimX : way * (1.5 + Math.random() * 1.6)) - ball.x, dz = -p.side * L - ball.z, d = Math.hypot(dx, dz);
+  const v = (strong ? MATE_SHOT : skill().shot) * (has('fire', p.side) ? 1.35 : 1);
   ball.vx = dx / d * v; ball.vz = dz / d * v; ball.vy = 1.5 + Math.random() * 2.5;
   holder = null; p.rest = 1; p.kick = 1; owner = p.side; thump(190, .6);
   if (p.side > 0) aimCpu();
   if (drill()) drillShot(p);
 }
 
-function moveMe(dt) {
-  const kx = (keys.right ? 1 : 0) - (keys.left ? 1 : 0), kz = (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
-  if (aiming()) { setAim(aimX + kx * 6 * dt); run(me, 0, 0, 75, dt); return; } // the controls aim instead
-  if (kx || kz) { aim = null; const n = RUN / Math.hypot(kx, kz); run(me, kx * n, kz * n, 75, dt); }
-  else if (aim) {
-    let vx = (aim.x - me.x) * 18, vz = (aim.z - me.z) * 18;
+const moveHuman = (p, k, dt) => {
+  if (frozen(p.side) && aiming() !== p.side) { p.vx = p.vz = 0; return; }
+  const kx = (k.right ? 1 : 0) - (k.left ? 1 : 0), kz = (k.down ? 1 : 0) - (k.up ? 1 : 0);
+  if (aiming() === p.side) { setAim(aimX + kx * 6 * dt); run(p, 0, 0, 75, dt); return; } // the controls aim instead
+  if (kx || kz) { p.aim = null; const n = RUN / Math.hypot(kx, kz); run(p, kx * n, kz * n, 75, dt); }
+  else if (p.aim) {
+    const vx = (p.aim.x - p.x) * 18, vz = (p.aim.z - p.z) * 18;
     const n = Math.min(1, DASH / (Math.hypot(vx, vz) || 1));
-    run(me, vx * n, vz * n, 220, dt);
-  } else run(me, 0, 0, 75, dt);
-}
+    run(p, vx * n, vz * n, 220, dt);
+  } else run(p, 0, 0, 75, dt);
+};
+function moveMe(dt) { moveHuman(me, keys, dt); }
 
 function moveCpu(dt) {
-  const lv = LEVELS[level], ahead = ball.z - cpu.z;
+  if (mode === 'duel') return moveHuman(cpu, keys2, dt);
+  if (frozen(-1)) { cpu.vx = cpu.vz = 0; return; }
+  const danger = b => b.z - (b.vz < 0 ? 4 : 0);        // with two balls, watch the more dangerous one
+  if (spare && danger(spare.ball) < danger(ball)) swap();
+  const lv = skill(), ahead = ball.z - cpu.z;
   let tx = 0, tz = -8.6, dash = lv.speed;
   if (ball.vz < -.5 || ball.z < -5) {
     const near = clamp((ball.z + 10) / 6, .25, 1);  // judges better as the ball gets close
@@ -205,19 +257,20 @@ function moveCpu(dt) {
 // The harder a keeper runs at the ball, the harder it flies off.
 function touch(p) {
   if (p.mate && (owner === p.side || p.rest > 0)) return;  // teammates never block their own side
-  const px = p.x + clamp(ball.x - p.x, -p.arms, p.arms);
+  const size = sizeOf(p), arms = p.arms * size;
+  const px = p.x + clamp(ball.x - p.x, -arms, arms);
   let nx = ball.x - px, nz = ball.z - p.z, d = Math.hypot(nx, nz);
-  if (d >= BODY + R || ball.y - R > TALL) return;
+  if (d >= BODY + R || ball.y - R > TALL * size) return;
   if (d < .001) { nx = 0; nz = -p.side; d = 1; }
   nx /= d; nz /= d;
   ball.x = px + nx * (BODY + R); ball.z = p.z + nz * (BODY + R);
   // Squeezed against a board: the player gives way, not the ball.
-  const overX = ball.x - clamp(ball.x, R - W, W - R), endZ = Math.abs(ball.x) > GOAL ? L - R : L + 2;
+  const overX = ball.x - clamp(ball.x, R - W, W - R), endZ = Math.abs(ball.x) > goalAt(Math.sign(ball.z)) ? L - R : L + 2;
   const overZ = ball.z - clamp(ball.z, -endZ, endZ);
   ball.x -= overX; p.x -= overX; ball.z -= overZ; p.z -= overZ;
   const front = nz * -p.side > .5 && !p.mate, off = ball.x - p.x;
   if (front) {                           // off the front: the arms send it wide
-    nx += clamp(off / ARMS, -1, 1) * .42;
+    nx += clamp(off / arms, -1, 1) * .42;
     d = Math.hypot(nx, nz); nx /= d; nz /= d;
   }
   const rx = ball.vx - p.vx, rz = ball.vz - p.vz, into = -(rx * nx + rz * nz);
@@ -228,11 +281,14 @@ function touch(p) {
   owner = p.side;
   const v = Math.hypot(ball.vx, ball.vz);
   if (front && v < PASS) {                           // a soft touch is a pass to the teammate on that side
-    const to = mates.find(m => m.side === p.side && m.home * (off || .1) > 0);
+    const to = mates.find(m => m.side === p.side && m.home * (spare ? ball.id - .5 : off || .1) > 0);
     const dx = to.x - ball.x, dz = to.z - ball.z, n = Math.hypot(dx, dz), pace = clamp(v, 9, 14);
     ball.vx = dx / n * pace; ball.vz = dz / n * pace;
   }
-  if (p === me && front && v >= PASS) { ball.vx *= MY_POWER; ball.vz *= MY_POWER; }
+  if (front && v >= PASS) {
+    const boost = (p === me || mode === 'duel' ? MY_POWER : 1) * (has('fire', p.side) ? 1.35 : 1);
+    ball.vx *= boost; ball.vz *= boost;
+  }
   if (into > 2) {
     ball.vy = Math.max(ball.vy, Math.min(6.5, into * .24));
     p.kick = 1; thump(110 + into * 5, clamp(into / 22, .15, .8));
@@ -250,19 +306,20 @@ function bar(a, b, va, vb) {
 }
 
 function moveBall(dt) {
-  ball.vy -= GRAVITY * dt;
+  const moon = rule === 'moon', wide = goalAt(Math.sign(ball.z) || 1);
+  ball.vy -= (moon ? 4.5 : GRAVITY) * dt;
   ball.x += ball.vx * dt; ball.y += ball.vy * dt; ball.z += ball.vz * dt;
   if (ball.y < R) {
     ball.y = R;
-    if (ball.vy < -1.2) { if (ball.vy < -3) thump(90, clamp(-ball.vy / 30, .05, .3)); ball.vy *= -BOUNCE; ball.vx *= .985; ball.vz *= .985; }
+    if (ball.vy < -1.2) { if (ball.vy < -3) thump(90, clamp(-ball.vy / 30, .05, .3)); ball.vy *= -(moon ? .88 : BOUNCE); ball.vx *= .985; ball.vz *= .985; }
     else { ball.vy = 0; const roll = Math.exp(-.15 * dt); ball.vx *= roll; ball.vz *= roll; }
   }
   if (ball.y > 4.4) { ball.y = 4.4; ball.vy = Math.min(ball.vy, 0); } // netting overhead
   if (inNet) {                                       // caught in the net
     const s = inNet;
-    if (Math.abs(ball.x) > GOAL - R) { ball.x = Math.sign(ball.x) * (GOAL - R); ball.vx *= -.2; }
+    if (Math.abs(ball.x) > wide - R) { ball.x = Math.sign(ball.x) * (wide - R); ball.vx *= -.2; }
     if (ball.z * s > L + NET - R) { ball.z = s * (L + NET - R); ball.vz *= -.12; ball.vx *= .4; }
-    if (ball.z * s < L + R) { ball.z = s * (L + R); ball.vz = 0; }
+    if (ball.z * s < past()) { ball.z = s * past(); ball.vz = 0; }
     if (ball.y > BAR - R) { ball.y = BAR - R; ball.vy = 0; }
     return;
   }
@@ -272,50 +329,77 @@ function moveBall(dt) {
     ball.vx *= -.88;
   }
   const s = Math.sign(ball.z) || 1;
-  for (const x of [-GOAL, GOAL]) if (ball.y < BAR) {
+  for (const x of [-wide, wide]) if (ball.y < BAR) {
     const h = bar(ball.x - x, ball.z - s * L, ball.vx, ball.vz);
     if (h) { ball.x = x + h[0]; ball.z = s * L + h[1]; ball.vx = h[2]; ball.vz = h[3]; }
   }
-  if (Math.abs(ball.x) < GOAL) {
+  if (Math.abs(ball.x) < wide) {
     const h = bar(ball.y - BAR, ball.z - s * L, ball.vy, ball.vz);
     if (h) { ball.y = BAR + h[0]; ball.z = s * L + h[1]; ball.vy = h[2]; ball.vz = h[3]; }
   }
-  if (ball.z * s > L - R && (Math.abs(ball.x) > GOAL || ball.y > BAR)) {
+  if (ball.z * s > L - R && (Math.abs(ball.x) > wide || ball.y > BAR)) {
     ball.z = s * (L - R);
     if (ball.vz * s > 0) { if (ball.vz * s > 1.5) thump(230, .3); ball.vz *= -.88; }
   }
   // Keep play alive where nobody can reach: roll out of midfield and off the end boards.
   if (timer <= 0) {
     if (Math.abs(ball.z) < BOX.front && Math.abs(ball.vz) < 4) ball.vz += (Math.sign(ball.vz) || 1) * 7 * dt;
-    if (Math.abs(ball.z) > 8.7 && Math.abs(ball.x) > GOAL - .2) ball.vz -= s * 7 * dt;
+    if (Math.abs(ball.z) > 8.7 && Math.abs(ball.x) > wide - .2) ball.vz -= s * 7 * dt;
   }
   const v = Math.hypot(ball.vx, ball.vz);
   if (v > TOP_SPEED) { ball.vx *= TOP_SPEED / v; ball.vz *= TOP_SPEED / v; }
 }
 
-const say = text => { $('shout').textContent = text; };
+const say = text => { $('shout').textContent = text; $('shout').className = text.length > 7 ? 'long' : ''; noteLeft = 0; };
 function finish() {
   const key = mode + '-' + level;
   if ((mode === 'survival' || mode === 'targets') && us > (best[key] || 0)) {
     best[key] = us; record = true;
     try { localStorage.setItem('soccer-best', JSON.stringify(best)); } catch {}
   }
-  say(''); holder = null; timer = 0; state = 'over'; whistle(); show();
+  state = 'over'; party = mode === 'targets' || us > them ? 1 : -1;
+  if (champion()) { best.cups = (best.cups || 0) + 1; try { localStorage.setItem('soccer-best', JSON.stringify(best)); } catch {} cheer = 6; roar(); }
+  say(''); holder = spare = null; timer = 0; fx = []; pickup = null; whistle(); show();
 }
 let record = false;
+const goalsToWin = () => mode === 'cup' ? CUP_GOALS : GOALS_TO_WIN;
+function newRule() {
+  const others = Object.keys(RULES).filter(r => r !== rule);
+  rule = others[Math.floor(Math.random() * others.length)];
+}
+function powerUps(dt) {
+  fx.forEach(e => { e.left -= dt; }); fx = fx.filter(e => e.left > 0);
+  if (!pickup) {
+    if ((pickupIn -= dt) > 0) return;
+    const kinds = Object.keys(POWERS);
+    pickup = { kind: kinds[Math.floor(Math.random() * kinds.length)], x: (Math.random() * 2 - 1) * 4, z: (Math.random() * 2 - 1) * 4.5 };
+  } else if (owner && Math.hypot(ball.x - pickup.x, ball.z - pickup.z) < R + .75 && ball.y < 2.4) {
+    const p = POWERS[pickup.kind];
+    fx = fx.filter(e => e.kind !== pickup.kind || e.side !== owner);
+    fx.push({ kind: pickup.kind, side: owner, left: p.time });
+    say(p.shout); noteLeft = 1.1; tone('triangle', 520, 1040, .3, .3);
+    pickup = null; pickupIn = 4 + Math.random() * 3;
+  }
+}
 
 function goal(mine) {
   if (mine) us++; else them++;
-  inNet = mine ? -1 : 1;
+  inNet = mine ? -1 : 1; party = -inNet;
   cheer = 1.8; roar(); say('GOAL!'); showScore();
-  const done = { classic: us >= GOALS_TO_WIN || them >= GOALS_TO_WIN, timed: clock <= 0 && us !== them, survival: them >= LIVES }[mode];
-  after = () => { if (done) finish(); else { say(''); serve(mine ? -1 : 1); } };
+  const done = mode === 'timed' ? clock <= 0 && us !== them : mode === 'survival' ? them >= LIVES : us >= goalsToWin() || them >= goalsToWin();
+  after = () => {
+    if (done) return finish();
+    say('');
+    if (mode === 'crazy') newRule();
+    serve(mine ? -1 : 1);
+    if (rule) say(RULES[rule] + '!');
+  };
   timer = 1.7;
 }
 
 // ---- Penalties and target practice: one kick at a time ----
 function nextKick() {
-  say(''); inNet = flight = 0;
+  say(''); inNet = flight = party = 0;
   Object.assign(ball, { y: R, vx: 0, vy: 0, vz: 0 });
   mates.forEach(m => Object.assign(m, { x: Math.sign(m.home) * 4.7, z: m.side * 3, vx: 0, vz: 0, rest: 0 }));
   if (mode === 'pens') {
@@ -324,13 +408,14 @@ function nextKick() {
     holder.x = -.4; holder.z = 0;
     holder.hold = shotSide > 0 ? 6 : 1.1 + Math.random() * 1.2;
     Object.assign(me, { x: 0, z: 9.1, vx: 0, vz: 0 }); Object.assign(cpu, { x: 0, z: -9.1, vx: 0, vz: 0, dive: 0 });
-    aim = null; whistle();
+    me.aim = null; whistle();
   } else {
     shotSide = 1; turns++;
     holder = mates[turns % 2];
     holder.x = Math.sign(holder.home) * (.8 + Math.random() * 3); holder.z = 1.5 + Math.random() * 3;
     holder.hold = Infinity;
   }
+  holder.held = 0;
   if (shotSide > 0) setAim(aimX);
 }
 function drillShot(p) {
@@ -338,11 +423,11 @@ function drillShot(p) {
   let to = aimX, v = 24;
   if (mode === 'targets') { v = MATE_SHOT; ball.vy = 1.5; }
   else if (p.side > 0) {                            // blue guesses a side and dives
-    const right = Math.random() < LEVELS[level].guess;
+    const right = Math.random() < skill().guess;
     cpu.dive = right ? aimX : (Math.abs(aimX) < .9 ? Math.sign(Math.random() - .5) : -Math.sign(aimX)) * 2.6;
   } else {
     to = Math.random() < .15 ? 0 : Math.sign(Math.random() - .5) * (1.7 + Math.random() * 1.4);
-    v = LEVELS[level].pen;
+    v = skill().pen;
   }
   const dx = to - ball.x, dz = -p.side * L - ball.z, d = Math.hypot(dx, dz);
   ball.vx = dx / d * v; ball.vz = dz / d * v;
@@ -350,6 +435,7 @@ function drillShot(p) {
 function kickDone(text, scored) {
   say(text); timer = mode === 'pens' ? 1.5 : .75;
   if (scored || shotSide < 0) { cheer = 1.3; roar(); }
+  party = mode === 'targets' ? (scored ? 1 : 0) : scored ? shotSide : -shotSide;
   if (mode === 'targets') { after = nextKick; return; }
   (shotSide > 0 ? kicks.us : kicks.them).push(scored);
   if (scored) { if (shotSide > 0) us++; else them++; }
@@ -367,7 +453,7 @@ function drillStep(dt) {
   } else {
     clock = Math.max(0, clock - dt);
     for (const b of boards) {
-      b.x += b.dir * LEVELS[level].board * dt * (1 + b.points / 40);
+      b.x += b.dir * skill().board * dt * (1 + b.points / 40);
       const end = GOAL - .15 - b.w / 2;
       if (Math.abs(b.x) > end) { b.x = Math.sign(b.x) * end; b.dir = -Math.sign(b.x); }
       b.down = Math.max(0, b.down - dt);
@@ -396,32 +482,51 @@ function drillStep(dt) {
 
 function step(dt) {
   if (drill()) return drillStep(dt);
-  moveMe(dt); moveCpu(dt); moveMates(dt);
-  if (!holder) moveBall(dt * pace());
+  moveMe(dt); moveCpu(dt);
+  for (let n = spare ? 2 : 1; n--;) {
+    moveMates(dt);
+    if (!holder) moveBall(dt * pace());
+    if (timer > 0 && !inNet && Math.abs(ball.z) > past()) inNet = Math.sign(ball.z); // the other ball rolls in after a goal
+    if (spare) swap();
+  }
   if (timer > 0) {
     timer -= dt;
     if (timer <= 0) { const f = after; after = null; f(); }
     return;
   }
   elapsed += dt;
+  if (noteLeft > 0 && (noteLeft -= dt) <= 0) say('');
   if (mode === 'timed' && clock > 0) {
     clock = Math.max(0, clock - dt);
     if (!clock) { if (us !== them) return finish(); whistle(); }
   }
-  if (holder) { idle = 0; return; }
-  touch(me); touch(cpu); mates.forEach(touch);
-  if (Math.abs(ball.z) > L + R) return goal(ball.z < 0);
-  // If the ball gets stuck, drop a new one in the middle.
-  idle = Math.hypot(ball.vx, ball.vz) < 1 ? idle + dt : 0;
-  if (idle > 3) serve(Math.random() < .5 ? 1 : -1);
+  if (mode === 'power') powerUps(dt);
+  for (let n = spare ? 2 : 1; n--;) {
+    if (holder) idle = 0;
+    else {
+      touch(me); touch(cpu); mates.forEach(touch);
+      if (Math.abs(ball.z) > past()) return goal(ball.z < 0);
+      // If the ball gets stuck, drop a new one in the middle.
+      idle = Math.hypot(ball.vx, ball.vz) < 1 ? idle + dt : 0;
+      if (idle > 3) return serve(Math.random() < .5 ? 1 : -1);
+    }
+    if (spare) swap();
+  }
 }
 // Survival: everything the ball does gets faster and faster.
-function pace() { return mode === 'survival' ? Math.min(2.2, 1 + elapsed * FASTER) : 1; }
+function pace() {
+  if (mode === 'power') return has('slow', Math.sign(ball.vz)) ? .5 : 1; // slow motion only for balls coming at you
+  return mode === 'survival' ? Math.min(2.2, 1 + elapsed * FASTER) : 1;
+}
 
 // ---- Screens ----
 const time = s => Math.floor(Math.ceil(s) / 60) + ':' + String(Math.ceil(s) % 60).padStart(2, '0');
 const bestNow = () => best[mode + '-' + level] || 0;
 const ABOUT = {
+  power: 'Knock the ball into a floating box to win its power for your team. First to ' + GOALS_TO_WIN + ' goals wins.',
+  cup: 'Beat three teams to win the trophy. Each one is harder than the last. First to ' + CUP_GOALS + ' goals wins each match.',
+  crazy: 'A new silly rule after every goal: ' + Object.values(RULES).join(', ').toLowerCase() + '. First to ' + GOALS_TO_WIN + ' goals wins.',
+  duel: 'Red: WASD or mouse, shoot with Space or a click. Blue: arrow keys, shoot with Enter. On a phone, blue plays on the top half of the screen.',
   classic: 'Move with the arrow keys, mouse or a finger. Touch the ball gently to pass, or charge at it to shoot. First to ' + GOALS_TO_WIN + ' goals wins.',
   timed: 'Score the most goals in ' + MATCH_TIME / 60 + ' minutes. If it is a tie, the next goal wins.',
   pens: KICKS + ' kicks each. Aim and shoot, then move your keeper to save blue\'s kick.',
@@ -430,7 +535,7 @@ const ABOUT = {
 };
 function showScore() {
   $('us').textContent = us; $('them').textContent = them;
-  $('name1').textContent = mode === 'targets' ? 'Points' : 'You'; $('them').hidden = $('name2').hidden = mode === 'targets';
+  $('name1').textContent = mode === 'targets' ? 'Points' : mode === 'duel' ? 'Red' : 'You'; $('name2').textContent = mode === 'duel' ? 'Blue' : 'CPU'; $('them').hidden = $('name2').hidden = mode === 'targets';
 }
 let infoNow = null;
 function showInfo() {
@@ -438,7 +543,9 @@ function showInfo() {
     '<i class="' + (list[i] === undefined ? '' : list[i] ? 'y' : 'n') + '"></i>').join('') + '</div>';
   const left = LIVES - them, n = Math.max(KICKS, kicks.us.length, kicks.them.length);
   const html = state === 'menu' ? '' : {
-    classic: 'First to ' + GOALS_TO_WIN,
+    classic: 'First to ' + GOALS_TO_WIN, duel: 'First to ' + GOALS_TO_WIN,
+    crazy: RULES[rule], cup: CUP[round].stage + ': ' + CUP[round].team,
+    power: fx.length ? fx.map(e => '<div>' + (e.side > 0 ? 'You: ' : 'CPU: ') + POWERS[e.kind].name + ' ' + Math.ceil(e.left) + '</div>').join('') : 'Hit the box for a power',
     timed: clock > 0 ? time(clock) : 'Next goal wins',
     pens: row('You', kicks.us, n) + row('CPU', kicks.them, n),
     survival: 'Ball speed ' + Math.round(pace() * 100) + '%, ' + left + (left === 1 ? ' life' : ' lives') + ' left',
@@ -451,40 +558,50 @@ function show() {
   const paused = state === 'paused';
   $('menu').hidden = state === 'playing';
   $('pause').disabled = state !== 'playing';
-  $('modes').hidden = paused; $('quit').hidden = !paused;
+  $('modes').hidden = paused || champion(); $('quit').hidden = !$('modes').hidden; $('levels').hidden = mode === 'cup' || mode === 'duel';
   for (const b of $('modes').children) b.setAttribute('aria-pressed', b.dataset.m === mode);
   for (const b of $('levels').children) {
     b.setAttribute('aria-pressed', b.dataset.l === level);
     b.disabled = paused;
   }
   const extra = record ? ' New best!' : ' Your best is ' + bestNow() + '.';
-  const ended = mode === 'targets' ? ['Time\'s up', 'You got ' + us + ' points.' + extra]
+  const cupNow = CUP[round], next = CUP[round + 1], score = 'Final score ' + us + ' to ' + them + '.';
+  const ended = mode === 'duel' ? [us > them ? 'Red wins!' : 'Blue wins!', score]
+    : mode === 'cup' ? champion() ? ['Champions!', 'You beat the ' + cupNow.team + ' ' + us + ' to ' + them + ' and won the trophy. Trophies so far: ' + (best.cups || 1) + '.']
+      : us > them ? ['You\'re through!', score + ' Next is the ' + next.stage.toLowerCase() + ' against the ' + next.team + '.']
+      : ['Knocked out', 'The ' + cupNow.team + ' won ' + them + ' to ' + us + '. Start again from the quarter-final.']
+    : mode === 'targets' ? ['Time\'s up', 'You got ' + us + ' points.' + extra]
     : mode === 'survival' ? ['Game over', 'You scored ' + us + (us === 1 ? ' goal' : ' goals') + ' and lasted ' + time(elapsed) + '.' + extra]
-    : [us > them ? 'You win!' : 'CPU wins', 'Final score ' + us + ' to ' + them + '.'];
+    : [us > them ? 'You win!' : 'CPU wins', score];
   const [a, b, c] = {
     menu: ['Soccer pong', ABOUT[mode], 'Kick off'],
     paused: ['Paused', 'Press Space or Resume to carry on.', 'Resume'],
-    over: [...ended, 'Play again'],
+    over: [...ended, mode === 'cup' && us > them && next ? 'Play the ' + next.stage.toLowerCase() : 'Play again'],
     playing: ['', '', '']
   }[state];
   $('title').textContent = a; $('text').textContent = b; $('go').textContent = c;
 }
+function clearExtras() { ball = first; spare = null; rule = ''; R = BALL; fx = []; pickup = null; pickupIn = 4; owner = 0; }
 function newGame() {
-  us = them = elapsed = 0; aim = null; record = false; kicks = { us: [], them: [] };
+  if (mode === 'cup' && state === 'over') round = us > them && round < CUP.length - 1 ? round + 1 : 0;
+  us = them = elapsed = 0; record = false; clearExtras(); kicks = { us: [], them: [] };
   clock = mode === 'timed' ? MATCH_TIME : mode === 'targets' ? TARGET_TIME : 0;
   Object.assign(me, keeperAt(1)); Object.assign(cpu, keeperAt(-1));
   mates.forEach(m => Object.assign(m, mateAt(m.side, m.home)));
   timer = 0; after = null; aimX = 0;
+  if (mode === 'crazy') newRule();
   if (drill()) nextKick(); else serve(Math.random() < .5 ? 1 : -1);
+  if (rule) say(RULES[rule] + '!');
 }
 function go() {
   wakeSound();
   if (state === 'menu' || state === 'over') newGame();
-  state = 'playing'; keys = {}; show();
+  state = 'playing'; keys = {}; keys2 = {}; show();
 }
 function pause() { if (state === 'playing') { state = 'paused'; show(); } }
 // Back to the menu, with everyone in their places
 function menu() {
+  clearExtras(); round = party = 0;
   us = them = 0; holder = null; timer = 0; after = null; inNet = 0; say('');
   Object.assign(ball, { x: 0, y: R, z: 0, vx: 0, vy: 0, vz: 0 });
   Object.assign(me, keeperAt(1)); Object.assign(cpu, keeperAt(-1));
@@ -561,8 +678,9 @@ if (renderer) {
   const colors = ['#ffffff', '#d92332', '#ffffff', '#1f5fd0'];
   for (const s of [-1, 1]) for (let i = 0; i < 8; i++)
     add(box(.2, .8, 2.5), mat(colors[i % 4]), s * (W + .1), .4, -8.75 + i * 2.5);
-  // End boards beside each goal
-  for (const s of [-1, 1]) for (const e of [-1, 1]) add(box(W - GOAL, .8, .2), mat(s * e > 0 ? '#ffffff' : '#ffd23f'), s * (W + GOAL) / 2, .4, e * (L + .1));
+  // End boards beside each goal, and goals that can grow (huge goal power-up)
+  const ends = [], goals = {};
+  for (const x of [-1, 1]) for (const e of [-1, 1]) ends.push({ x, e, o: add(box(W - GOAL, .8, .2), mat(x * e > 0 ? '#ffffff' : '#ffd23f'), x * (W + GOAL) / 2, .4, e * (L + .1)) });
   // Light netting above the boards, which keeps high balls in
   {
     const p = [], top = 3.8;
@@ -578,15 +696,16 @@ if (renderer) {
 
   // Goals. The near one is see-through so it never hides your keeper.
   for (const s of [-1, 1]) {
+    const G = goals[s] = new THREE.Group(); scene.add(G);
     const near = s > 0, m = mat('#ffffff', near ? { transparent: true, opacity: .4 } : {}), H = BAR, D = NET;
-    for (const x of [-GOAL, GOAL]) add(new THREE.CylinderGeometry(.09, .09, H, 12), m, x, H / 2, s * L, scene, !near);
-    add(new THREE.CylinderGeometry(.09, .09, GOAL * 2, 12), m, 0, H, s * L, scene, !near).rotation.z = Math.PI / 2;
+    for (const x of [-GOAL, GOAL]) add(new THREE.CylinderGeometry(.09, .09, H, 12), m, x, H / 2, s * L, G, !near);
+    add(new THREE.CylinderGeometry(.09, .09, GOAL * 2, 12), m, 0, H, s * L, G, !near).rotation.z = Math.PI / 2;
     const p = [], z = s * L, b = s * (L + D);
     for (let x = -GOAL; x <= GOAL + .01; x += .5) p.push(x, 0, b, x, H, b, x, H, z, x, H, b);
     for (let y = 0; y <= H + .01; y += .46) { p.push(-GOAL, y, b, GOAL, y, b); for (const x of [-GOAL, GOAL]) p.push(x, y, z, x, y, b); }
     for (let q = 0; q <= D; q += .47) { p.push(-GOAL, H, z + s * q, GOAL, H, z + s * q); for (const x of [-GOAL, GOAL]) p.push(x, 0, z + s * q, x, H, z + s * q); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
-    scene.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: near ? .15 : .6 })));
+    G.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: near ? .15 : .6 })));
   }
 
   // Stands and crowd
@@ -595,26 +714,110 @@ if (renderer) {
     const h = .9 + r * .75, out = 7.8 + r * 1.05;
     for (const s of [-1, 1]) {
       add(box(1.05, h, 30), stone, s * out, h / 2, -3, scene, false);
-      for (let z = -17; z < 11; z += .85) seats.push([s * out, h, z]);
+      for (let z = -17; z < 11; z += .85) seats.push([s * out, h, z, -s * Math.PI / 2]);
     }
     add(box(15 + r * 2.1, h, 1.05), stone, 0, h / 2, -13.6 - r * 1.05, scene, false);
-    for (let x = -7 - r; x <= 7 + r; x += .85) seats.push([x, h, -13.6 - r * 1.05]);
+    for (let x = -7 - r; x <= 7 + r; x += .85) seats.push([x, h, -13.6 - r * 1.05, 0]);
   }
-  const shirts = ['#d92332', '#1f5fd0', '#ffffff', '#ffd23f', '#d92332', '#1f5fd0'].map(c => new THREE.Color(c));
-  const skins = ['#f2c9a5', '#c98f63', '#8a5a3b', '#5e3b26'].map(c => new THREE.Color(c));
-  const pick = a => a[Math.floor(Math.random() * a.length)], groups = [0, 1, 2].map(() => new THREE.Group());
-  const at = new THREE.Matrix4();
-  groups.forEach((g, i) => {
-    const some = seats.filter(() => Math.random() < .9).filter((_, j) => j % 3 === i);
-    const bodies = new THREE.InstancedMesh(new THREE.CylinderGeometry(.2, .28, .7, 7), mat('#ffffff'), some.length);
-    const heads = new THREE.InstancedMesh(new THREE.SphereGeometry(.19, 8, 6), mat('#ffffff'), some.length);
-    some.forEach(([x, y, z], j) => {
-      bodies.setMatrixAt(j, at.makeTranslation(x, y + .35, z)); bodies.setColorAt(j, pick(shirts));
-      heads.setMatrixAt(j, at.makeTranslation(x, y + .85, z)); heads.setColorAt(j, pick(skins));
+  // Each fan has a body, head, hair, legs and two arms. The graphics chip moves them all, which keeps it fast.
+  const fanTime = { value: 0 }, redMood = { value: 0 }, blueMood = { value: 0 }, wave = { value: -1 }; // mood: 1 is wild, -1 is gutted
+  const fanGeo = (() => {
+    const out = { position: [], normal: [], uv: [], kind: [], arm: [] };
+    const put = (geo, x, y, z, kind, arm = 0) => {           // kind: 0 shirt, 1 skin, 2 hair, 3 trousers
+      const g = geo.toNonIndexed().translate(x, y, z), n = g.attributes.position.count;
+      for (const a of ['position', 'normal', 'uv']) for (const v of g.attributes[a].array) out[a].push(v);
+      for (let i = 0; i < n; i++) { out.kind.push(kind); out.arm.push(arm); }
+    };
+    put(new THREE.CylinderGeometry(.13, .15, .5, 8).scale(1.25, 1, .85), 0, .46, 0, 0);
+    put(new THREE.SphereGeometry(.17, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(1.15, .5, .8), 0, .7, 0, 0);
+    put(new THREE.CylinderGeometry(.05, .06, .1, 6), 0, .8, 0, 1);
+    put(new THREE.SphereGeometry(.12, 9, 7).scale(.9, 1.1, 1), 0, .94, .01, 1);
+    put(new THREE.SphereGeometry(.13, 9, 4, 0, Math.PI * 2, 0, Math.PI * .5).rotateX(-.35).scale(.93, 1.05, 1.02), 0, .96, -.012, 2);
+    for (const x of [-1, 1]) {
+      put(box(.13, .14, .36), x * .09, .2, .13, 3); put(box(.11, .24, .12), x * .09, .05, .28, 3);
+      put(new THREE.CylinderGeometry(.05, .045, .26, 6), x * .21, .57, 0, 0, x);
+      put(new THREE.CylinderGeometry(.036, .03, .26, 6), x * .21, .32, 0, 1, x);
+      put(new THREE.SphereGeometry(.042, 6, 4), x * .21, .17, 0, 1, x);
+    }
+    const g = new THREE.BufferGeometry();
+    for (const n in out) g.setAttribute(n, new THREE.Float32BufferAttribute(out[n], { position: 3, normal: 3, uv: 2 }[n] || 1));
+    return g;
+  })();
+  const pick = a => a[Math.floor(Math.random() * a.length)], hex = c => new THREE.Color(c);
+  const skins = ['#f2c9a5', '#e0a77c', '#c98f63', '#8a5a3b', '#5e3b26'].map(hex), hairs = ['#1d1410', '#1d1410', '#4a2d18', '#8c5a2b', '#d8b46a', '#9a9a9a'].map(hex);
+  const fanMat = mat('#ffffff');
+  fanMat.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, { uTime: fanTime, uRed: redMood, uBlue: blueMood, uWave: wave });
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>
+        attribute float kind, arm, seed, team; attribute vec3 skinC, hairC;
+        uniform float uTime, uRed, uBlue, uWave;`)
+      .replace('#include <color_vertex>', `#include <color_vertex>
+        if (kind > 2.5) vColor = vec3(.13, .15, .22); else if (kind > 1.5) vColor = hairC; else if (kind > .5) vColor = skinC;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        {
+          float mood = team > .5 ? uRed : team < -.5 ? uBlue : max(uRed, uBlue) * .6;
+          vec3 seat = instanceMatrix[3].xyz;
+          float along = seat.z < -13. ? .5 + seat.x / 60. : seat.x < 0. ? .35 - (seat.z + 13.) / 75. : .65 + (seat.z + 13.) / 75.;
+          float ola = uWave < 0. ? 0. : exp(-pow((along - uWave) * 16., 2.));
+          float up = clamp(max(mood * (.75 + .5 * fract(seed * 7.)), ola), 0., 1.), sad = clamp(-mood, 0., 1.);
+          float beat = uTime * (7. + 3. * fract(seed * 3.)) + seed * 40.;
+          float clapper = step(.72, fract(seed * 13. + floor(uTime / 6. + seed * 5.) * .37)) * (1. - up) * (1. - sad);
+          if (abs(arm) > .5) {
+            vec3 hub = vec3(arm * .2, .68, 0.); vec3 d = transformed - hub;
+            float raise = mix(.1, 2.75 + .3 * sin(beat), up) + sad * 2.45 - clapper * (.35 + .22 * sin(uTime * 13. + seed * 30.));
+            float ahead = mix(.75, .1, max(up, sad)) + clapper * .75;
+            d.yz = vec2(d.y * cos(ahead) + d.z * sin(ahead), -d.y * sin(ahead) + d.z * cos(ahead));
+            float a = arm * raise;
+            d.xy = vec2(d.x * cos(a) - d.y * sin(a), d.x * sin(a) + d.y * cos(a));
+            transformed = hub + d;
+          }
+          if (kind > 2.5) transformed.z *= 1. - .7 * up;                         // stand up to cheer
+          transformed.z += sad * .16 * transformed.y;                            // slump forward
+          transformed.x += (.02 + .05 * up) * sin(uTime * 1.7 + seed * 30.) * transformed.y;
+          transformed.y += up * .22 + max(mood, 0.) * abs(sin(beat * .8)) * .3;
+        }`);
+  };
+  const crowd = seats.filter(() => Math.random() < .93).sort(() => Math.random() - .5), fans = new THREE.InstancedMesh(fanGeo, fanMat, crowd.length);
+  {
+    const seed = [], side = [], skinC = [], hairC = [], o = new THREE.Object3D();
+    crowd.forEach(([x, y, z, turn], i) => {
+      const lean = turn > 0 ? .62 : turn < 0 ? .2 : .42, q = Math.random(); // more red on the left, more blue on the right
+      const t = q < .16 ? 0 : Math.random() < lean ? 1 : -1;
+      o.position.set(x, y, z + (Math.random() - .5) * .12); o.rotation.y = turn + (Math.random() - .5) * .3;
+      o.scale.setScalar(1.08 + Math.random() * .16); o.updateMatrix();
+      fans.setMatrixAt(i, o.matrix); fans.setColorAt(i, hex(t > 0 ? pick(['#d92332', '#b81c2a', '#ffffff']) : t < 0 ? pick(['#1f5fd0', '#184ba6', '#dfe8fb']) : pick(['#ffd23f', '#6b7486', '#2f3542'])));
+      seed.push(Math.random()); side.push(t); skinC.push(...pick(skins).toArray()); hairC.push(...pick(hairs).toArray());
     });
-    bodies.frustumCulled = heads.frustumCulled = false;
-    g.add(bodies, heads); scene.add(g);
-  });
+    for (const [n, a, size] of [['seed', seed, 1], ['team', side, 1], ['skinC', skinC, 3], ['hairC', hairC, 3]]) fanGeo.setAttribute(n, new THREE.InstancedBufferAttribute(new Float32Array(a), size));
+    fans.frustumCulled = false; scene.add(fans);
+  }
+  // Big flags waving in the stands
+  const flags = [-1, 1].flatMap(s => [-11, -5.5, 0, 5].map((z, i) => ({ s, x: s * (9.9 + (i % 2) * 3.15), z, y: 2.4 + (i % 2) * 2.25, color: s < 0 ? '#d92332' : '#1f5fd0' })))
+    .concat([-6, -2, 2, 6].map((x, i) => ({ s: 0, x, z: -16.7 - (i % 2) * 2.1, y: 3.1 + (i % 2) * 1.5, color: x < 0 ? '#d92332' : '#1f5fd0' })))
+    .map((f, i) => {
+      const g = new THREE.Group(), cloth = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, map: paint(64, 40, c => { c.fillStyle = f.color; c.fillRect(0, 0, 64, 40); c.fillStyle = '#fff'; c.fillRect(0, 15, 64, 10); }) });
+      cloth.onBeforeCompile = sh => {
+        sh.uniforms.uTime = fanTime;
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.z += sin(position.x * 4. - uTime * 7.) * .16 * position.x; transformed.y += sin(position.x * 3. - uTime * 5.) * .05 * position.x;');
+      };
+      add(new THREE.CylinderGeometry(.025, .025, 2.4, 6), mat('#e8e8e8'), 0, 1.2, 0, g, false);
+      add(new THREE.PlaneGeometry(1.5, .95, 12, 1).translate(.75, 0, 0), cloth, 0, 1.9, 0, g, false);
+      g.position.set(f.x, f.y, f.z); scene.add(g); return { g, i, team: f.color === '#d92332' ? 1 : -1 };
+    });
+  let nextWave = 14;
+  function moveFans(dt) {
+    const still = calm.matches ? 0 : 1, shot = Math.hypot(first.vx, first.vz) > 15 && !inNet ? .3 : 0; // they half rise for a shot
+    fanTime.value += dt * still;
+    for (const [m, side] of [[redMood, 1], [blueMood, -1]]) {
+      const want = party ? (party === side ? 1 : -.85) : state === 'playing' && Math.sign(-first.vz) === side ? shot : 0;
+      m.value += (want * (still || .4) - m.value) * (1 - Math.exp(-dt * 6));
+    }
+    nextWave -= dt;
+    if (nextWave < 0 && still) { wave.value = wave.value < 0 ? 0 : wave.value + dt / 5; if (wave.value > 1.1) { wave.value = -1; nextWave = 25; } }
+    flags.forEach(({ g, i, team }) => { const m = Math.max(0, team > 0 ? redMood.value : blueMood.value); g.rotation.z = Math.sin(fanTime.value * (1.6 + m * 3) + i * 2) * (.18 + m * .3); });
+  }
 
   // ---- Players: about 2 m tall, facing -z, with bending knees and elbows ----
   const soft = (color, shine = 8) => new THREE.MeshPhongMaterial({ color, shininess: shine, specular: '#2a2a2a' });
@@ -622,7 +825,7 @@ if (renderer) {
   const taper = (a, b, h) => new THREE.CylinderGeometry(a, b, h, 18);
   const ballGeo = r => new THREE.SphereGeometry(r, 22, 16);
   const joint = (x, y, z, to) => { const o = new THREE.Group(); o.position.set(x, y, z); to.add(o); return o; };
-  const shirtCloth = (color, trim, number) => new THREE.MeshLambertMaterial({ map: paint(1024, 512, c => {
+  const drawShirt = (c, color, trim, number) => {
     c.fillStyle = color; c.fillRect(0, 0, 1024, 512);
     c.fillStyle = trim; c.fillRect(244, 0, 14, 512); c.fillRect(766, 0, 14, 512); // side stripes
     c.fillStyle = '#00000012';                                                     // folds in the cloth
@@ -631,7 +834,7 @@ if (renderer) {
     c.fillStyle = '#fff'; c.textAlign = 'center'; c.font = '900 230px Rubik, Arial, sans-serif';
     c.fillText(number, 512, 330);                                                  // on the back
     c.font = '900 80px Rubik, Arial, sans-serif'; c.fillText(number, 90, 200);     // small, on the chest
-  }) });
+  };
 
   // Join the parts that move together and share a colour, so phones have far less to draw.
   function join(group) {
@@ -657,14 +860,16 @@ if (renderer) {
   }
 
   function person(o) {
-    const g = new THREE.Group(), body = joint(0, 0, 0, g), S = mat(o.shirt), T = mat(o.trim), K = soft(o.skin, 18), H = soft(o.hair, 4);
+    const g = new THREE.Group(), body = joint(0, 0, 0, g), S = mat(o.shirt), T = mat(o.trim), K = soft(o.skin, 18), H = soft(o.hair, 4), P = mat(o.shorts);
+    let ink; const cloth = new THREE.MeshLambertMaterial({ map: paint(1024, 512, c => { ink = c; drawShirt(c, o.shirt, o.trim, o.number); }) });
+    const kit = (shirt, shorts) => { S.color.set(shirt); P.color.set(shorts); drawShirt(ink, shirt, o.trim, o.number); cloth.map.needsUpdate = true; };
     g.rotation.order = 'YXZ';
     const hip = 1.0, legs = [], arms = [];
     // Legs: thigh, knee, shin, sock and boot
     for (const s of [-1, 1]) {
       const thigh = joint(s * .115, hip, 0, body);
       add(limb(.088, .3), K, 0, -.24, 0, thigh);
-      add(taper(.115, .145, .36), mat(o.shorts), 0, -.13, 0, thigh);
+      add(taper(.115, .145, .36), P, 0, -.13, 0, thigh);
       const shin = joint(0, -.47, 0, thigh);
       add(ballGeo(.08), K, 0, 0, -.012, shin);
       add(limb(.06, .16), K, 0, -.13, 0, shin);
@@ -675,11 +880,11 @@ if (renderer) {
       add(box(.1, .025, .27), mat('#f4f4f4'), 0, -.52, -.075, shin);
       legs.push({ thigh, shin, s });
     }
-    add(ballGeo(.19), mat(o.shorts), 0, hip + .02, 0, body).scale.set(1.12, .72, .82);
+    add(ballGeo(.19), P, 0, hip + .02, 0, body).scale.set(1.12, .72, .82);
     // Torso, turned like a vase and flattened front to back
     const shape = [[.185, 0], [.192, .08], [.185, .2], [.205, .34], [.232, .46], [.235, .54], [.205, .61], [.13, .655], [.075, .67]].map(p => new THREE.Vector2(...p));
     const chest = joint(0, hip + .03, 0, body);
-    add(new THREE.LatheGeometry(shape, 36, Math.PI), shirtCloth(o.shirt, o.trim, o.number), 0, 0, 0, chest).scale.z = .66;
+    add(new THREE.LatheGeometry(shape, 36, Math.PI), cloth, 0, 0, 0, chest).scale.z = .66;
     const collar = add(new THREE.TorusGeometry(.082, .017, 8, 24), T, 0, .655, -.005, chest); collar.rotation.x = Math.PI / 2 - .12;
     // Arms: shoulder, sleeve, elbow and hand
     for (const s of [-1, 1]) {
@@ -736,8 +941,10 @@ if (renderer) {
     if (o.beard) add(ballGeo(.106), H, 0, -.088, -.017, face).scale.set(.87, .76, .9);
     join(g);
     g.scale.setScalar(1.09);
+    const ice = add(box(.95, 2.15, .75), new THREE.MeshPhongMaterial({ color: '#a8ecff', transparent: true, opacity: .55, shininess: 90 }), 0, 1.07, 0, g, false);
+    ice.visible = false;
     scene.add(g);
-    return { g, body, chest, head, legs, arms, keeper: o.keeper, run: Math.random() * 6, amp: 0, side: 0, turn: 0 };
+    return { g, kit, ice, size: 1, body, chest, head, legs, arms, keeper: o.keeper, run: Math.random() * 6, amp: 0, side: 0, turn: 0, dive: 0, lean: 0, was: 0, mood: 0, seed: Math.random() * 6 };
   }
   const RED = { shirt: '#d92332', shorts: '#ffffff', trim: '#ffffff' }, BLUE = { shirt: '#1f5fd0', shorts: '#14213d', trim: '#ffffff' };
   const red = person({ ...RED, number: 1, keeper: true, skin: '#c68a5e', hair: '#21140d', lips: '#9c5a48', style: 'swept' });
@@ -761,12 +968,42 @@ if (renderer) {
     }
   });
   const orb = add(new THREE.SphereGeometry(R, 32, 24), new THREE.MeshLambertMaterial({ map: skin }), 0, R, 0);
+  const orb2 = add(orb.geometry, orb.material, 0, R, 0);
+  // Floating power-up boxes, one for each kind
+  const boxes = {};
+  for (const [kind, p] of Object.entries(POWERS)) {
+    const face = paint(256, 256, c => {
+      c.fillStyle = p.color; c.fillRect(0, 0, 256, 256); c.strokeStyle = '#fff'; c.lineWidth = 20; c.strokeRect(10, 10, 236, 236);
+      c.fillStyle = '#fff'; c.textAlign = 'center'; c.font = '900 58px Rubik, Arial, sans-serif';
+      const words = p.name.toUpperCase().split(' '); words.forEach((w, i) => c.fillText(w, 128, 150 + (i - (words.length - 1) / 2) * 66, 196));
+    });
+    boxes[kind] = add(box(1.15, 1.15, 1.15), new THREE.MeshLambertMaterial({ map: face, emissive: '#333333' }), 0, -5, 0);
+  }
+  // Trophy and confetti for winning the tournament
+  const trophy = new THREE.Group(); scene.add(trophy);
+  {
+    const shiny = new THREE.MeshPhongMaterial({ color: '#f5b921', specular: '#fff2b0', shininess: 90, side: THREE.DoubleSide });
+    const cup = [[.02, .5], [.12, .5], [.09, .62], [.08, .8], [.2, .95], [.42, 1.2], [.5, 1.55], [.52, 1.85], [.47, 1.85], [.44, 1.5], [.3, 1.2], [.02, 1.1]].map(p => new THREE.Vector2(...p));
+    add(new THREE.LatheGeometry(cup, 40), shiny, 0, 0, 0, trophy);
+    add(taper(.34, .4, .28), mat('#3a2415'), 0, .14, 0, trophy); add(taper(.2, .3, .24), shiny, 0, .4, 0, trophy);
+    for (const x of [-1, 1]) add(new THREE.TorusGeometry(.26, .05, 10, 26, Math.PI * 1.15), shiny, x * .5, 1.5, 0, trophy).rotation.z = x > 0 ? -1.8 : 1.35;
+    trophy.position.set(0, 0, -5.4); trophy.scale.setScalar(1.7);
+  }
+  const bits = new THREE.InstancedMesh(new THREE.PlaneGeometry(.16, .1), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), 260);
+  const drops = Array.from({ length: 260 }, (_, i) => {
+    bits.setColorAt(i, new THREE.Color(['#d92332', '#ffd23f', '#1f5fd0', '#ffffff'][i % 4]));
+    return { x: (Math.random() * 2 - 1) * 8, y: Math.random() * 9, z: -11 + Math.random() * 18, s: 1.2 + Math.random() * 1.6, r: Math.random() * 6 };
+  });
+  bits.frustumCulled = false; scene.add(bits);
+  const dummy = new THREE.Object3D();
+  let kitNow = -1;
+
   // Aiming: a dotted line to a target in the goal
   const guide = new THREE.Group(), gold = new THREE.MeshBasicMaterial({ color: '#ffe14d' });
   const dots = Array.from({ length: 14 }, () => add(new THREE.CylinderGeometry(.11, .11, .03, 16), gold, 0, .03, 0, guide, false));
   const ring = new THREE.Group(); guide.add(ring);
-  add(new THREE.TorusGeometry(.5, .07, 10, 36), gold, 0, .75, -L, ring, false);
-  add(new THREE.SphereGeometry(.13, 14, 10), gold, 0, .75, -L, ring, false);
+  add(new THREE.TorusGeometry(.5, .07, 10, 36), gold, 0, .75, 0, ring, false);
+  add(new THREE.SphereGeometry(.13, 14, 10), gold, 0, .75, 0, ring, false);
   scene.add(guide);
 
   // Boards for target practice
@@ -788,10 +1025,10 @@ if (renderer) {
     o.receiveShadow = false; return o;
   });
 
-  let view = 15;
+  let view = 15, light = false;
   function fit() {
     const w = innerWidth, h = innerHeight;
-    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); renderer.setSize(w, h, false);
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, light ? 1 : 2)); renderer.setSize(w, h, false);
     camera.aspect = w / h;
     const d = view = Math.max(14.5, 6.4 / (Math.tan(Math.PI / 8) * camera.aspect)); // whole width always in view
     camera.position.set(0, d * .62, 8.8 + d * .78);
@@ -800,112 +1037,181 @@ if (renderer) {
   }
   addEventListener('resize', fit); fit();
 
-  function pose(k, p, dt) {
+  const DANCES = 4;
+  function pose(k, p, dt, i) {
     const v = Math.hypot(p.vx, p.vz), front = -p.vz * p.side, side = p.vx * p.side; // as the player sees it
-    const ease = 1 - Math.exp(-dt * 12), sprint = clamp((v - 1.5) / 3.5, 0, 1), wide = k.keeper ? 1 - sprint * .85 : 0;
+    const soft = r => 1 - Math.exp(-dt * r), ease = soft(12), quick = soft(32);
+    const sprint = clamp((v - 1.5) / 3.5, 0, 1), wide = k.keeper ? 1 - sprint * .85 : 0;
+    const joy = party === p.side, gutted = party === -p.side && !joy, now = seconds + k.seed;
     k.run += dt * (v > .3 ? 5 + v * 1.25 : 0);
     k.amp += ((v > .3 ? clamp(.3 + v / 7, 0, 1) : 0) - k.amp) * ease; k.side += (clamp(side / 8, -1, 1) - k.side) * ease;
+    k.lean += (clamp((front - k.was) / Math.max(dt, .008) * .006, -.3, .3) - k.lean) * soft(8); k.was = front; // lean into starts and stops
     // Everyone turns the way they run. Standing still, they watch the ball.
-    const face = Math.atan2(-(ball.x - p.x), (p.z - ball.z) * p.side) * (p.side > 0 ? 1 : 0) + (p.side < 0 ? Math.atan2(ball.x - p.x, ball.z - p.z) : 0);
-    const run = Math.atan2(-side, Math.max(front, .8));
-    const look = clamp(face, -.6, .6);
-    k.turn += (look + (clamp(run, -1.2, 1.2) - look) * sprint - k.turn) * ease;
+    const dx = ball.x - p.x, dz = ball.z - p.z, face = p.side > 0 ? Math.atan2(-dx, -dz) : Math.atan2(dx, dz);
+    const run = Math.atan2(-side, Math.max(front, .8)), look = clamp(face, -.6, .6);
+    k.turn += ((joy && v < 1 ? Math.sin(now * 1.3) * .8 : look + (clamp(run, -1.2, 1.2) - look) * sprint) - k.turn) * ease;
     const twist = k.keeper ? (look - k.turn) * .75 : 0;           // a keeper's chest stays towards the ball
     p.kick = Math.max(0, p.kick - dt * 3.2);
-    const breath = Math.sin(seconds * 2.2 + p.x) * .012, a = k.amp, crouch = wide * .38;
-    k.g.position.set(p.x, 0, p.z);
-    k.g.rotation.set(-clamp(front * .014, -.12, .16), (p.side < 0 ? Math.PI : 0) + k.turn, -k.side * .16);
-    let low = 0;
-    k.legs.forEach(({ thigh, shin, s }) => {
-      const t = k.run + (s > 0 ? Math.PI : 0), kick = s > 0 ? Math.sin(p.kick * Math.PI) : 0;
-      const up = Math.sin(t) * a * (.75 - wide * .3) + crouch * .8 + .05, bend = .1 + crouch * 1.7 + a * Math.max(0, Math.cos(t)) * 1.25;
-      thigh.rotation.x = up + kick * 1.1;
-      shin.rotation.x = -bend * (1 - kick);
-      thigh.rotation.z = s * (.05 + wide * (.2 + a * .22 * Math.sin(t)));
-      if (s < 0) low = Math.cos(up) * .47 + Math.cos(up - bend) * .5;
-    });
-    if (mode === 'pens' && k.keeper && !holder && flight < 1.2 && state === 'playing') { // full stretch dive
-      k.g.rotation.z = -k.side * 1.05; k.g.position.y = Math.abs(k.side) * .25;
-    }
-    k.body.position.y = clamp(low - .97, -.14, 0) * (.4 + wide * .6) + Math.abs(Math.sin(k.run)) * a * .035;
-    k.chest.rotation.set(-.05 - wide * .16 - a * .08, Math.sin(k.run) * a * .16 + twist, 0); k.chest.scale.setScalar(1 + breath * .5);
-    k.head.rotation.x = .04 + wide * .14;
-    k.arms.forEach(({ arm, fore, s }) => {
+    const swing = Math.sin(p.kick * Math.PI), breath = Math.sin(now * 2.2) * .012, a = k.amp, crouch = wide * (joy || gutted ? 0 : .38);
+
+    // Diving saves, at full stretch for penalties
+    const near = k.keeper && !inNet && !holder && state === 'playing' && -ball.vz * p.side < -13 && Math.abs(dz) < 5 && Math.abs(dx) > .8;
+    const far = mode === 'pens' && k.keeper && !holder && flight < 1.2 && state === 'playing' ? k.side * 1.05 : near ? clamp(dx * p.side * .3, -.8, .8) : 0;
+    k.dive += (far - k.dive) * soft(far ? 14 : 5);                // quick to dive, slower to get up
+    const dive = Math.abs(k.dive);
+
+    k.size += (sizeOf(p) - k.size) * ease; k.g.scale.setScalar(1.09 * k.size); k.ice.visible = frozen(p.side);
+    k.g.position.set(p.x, dive * .25, p.z);
+    k.g.rotation.set(-clamp(front * .014, -.12, .16) - k.lean, (p.side < 0 ? Math.PI : 0) + k.turn, -k.side * .12 - k.dive);
+
+    // Work out a pose: L and R are [thigh, knee, leg out], arms are [forward, out, elbow forward, elbow in or out]
+    let hop = Math.abs(Math.sin(k.run)) * a * .045, sink = 0, bow = -.05 - wide * .16 - a * .1, nod = .04 + wide * .14, sway = 0;
+    const leg = s => {
+      const t = k.run + (s > 0 ? Math.PI : 0), kick = s > 0 ? swing : 0;
+      const up = Math.sin(t) * a * (.8 - wide * .3) + a * .12 + crouch * .8 + .05, bend = .1 + crouch * 1.7 + a * (.15 + Math.max(0, Math.cos(t)) * 1.4);
+      return [up + kick * 1.25 - dive * s * Math.sign(k.dive) * .5, bend * (1 - kick) + (s < 0 ? swing * .35 : 0) + dive * .5, .05 + wide * (.2 + a * .22 * Math.sin(t)) + kick * .1];
+    };
+    const arm = s => {
       const t = k.run + (s > 0 ? 0 : Math.PI);
-      if (k.keeper) {                                              // arms spread, ready to save
-        arm.rotation.set(.12 + Math.sin(t) * a * .3, 0, s * (1.38 - sprint * .2 + breath * 3 + p.kick * .25));
-        fore.rotation.set(.18 + sprint * .35, 0, s * .1);
-      } else {
-        arm.rotation.set(Math.sin(t) * a * .8, 0, s * (.16 + breath + p.kick * .5));
-        fore.rotation.set(.22 + a * 1.15, 0, 0);
+      if (k.keeper) return [.12 + Math.sin(t) * a * .3, 1.38 - sprint * .2 + breath * 3 + swing * .25 + (dive * 1.1 * (s * k.dive < 0 ? 1 : .8)), .18 + sprint * .35, .1];
+      return [Math.sin(t) * a * .95 + (s < 0 ? swing * .7 : -swing * .6), .16 + breath + swing * (s < 0 ? .9 : .5), .22 + a * 1.25, 0];
+    };
+    let L = leg(-1), Rr = leg(1), A = arm(-1), B = arm(1);
+    if (v < .5 && !k.keeper && !joy && !gutted) {                 // shifting weight while waiting
+      sway = Math.sin(now * .9) * .05; L[1] += .12 + sway * 2; Rr[1] += .12 - sway * 2;
+    }
+    if (p === holder) { Rr = [.42, .75 + Math.sin(now * 5) * .08, .06]; A[1] = B[1] = .45; nod = .3; } // foot ready on the ball
+    if (joy) {
+      const dance = v > 1 ? 0 : 1 + (i + us + them) % (DANCES - 1);
+      if (dance === 0) { A = [.1, 1.55, .1, 0]; B = [.1, 1.55, .1, 0]; sway = Math.sin(now * 5) * .18; nod = -.1; }           // aeroplane run
+      if (dance === 1) {                                                                                                   // jumping, arms up
+        const j = Math.abs(Math.sin(now * 5.5)); hop = j * .42; L = [.25 * (1 - j), .5 * (1 - j) + .1, .12]; Rr = [...L];
+        A = B = [.1, 2.75 + Math.sin(now * 11) * .15, .2, 0]; nod = -.25; bow = .05;
       }
-    });
+      if (dance === 2) { sink = .5; L = Rr = [.12, 1.72, .2]; A = B = [-.2, 1.75 + Math.sin(now * 6) * .12, .2, .2]; bow = .32; nod = -.3; } // knee slide
+      if (dance === 3) { const q = Math.sin(now * 9); B = [2.5 + q * .35, .15, 1.1 - q * .5, 0]; A = [.2, .7, .3, -1.5]; hop = Math.max(0, q) * .1; nod = -.1; } // fist pump
+    } else if (gutted && v < 1.5) {
+      nod = .5; bow = -.16;
+      if (i % 2) A = B = [.1, 2.62 + breath * 4, .1, 1.95];         // hands on head
+      else A = B = [-.15, .78, .1, -1.6];                         // hands on hips
+    }
+    const to = (o, x, y, z, e = quick) => { o.rotation.x += (x - o.rotation.x) * e; o.rotation.y += (y - o.rotation.y) * e; o.rotation.z += (z - o.rotation.z) * e; };
+    k.legs.forEach(({ thigh, shin, s }) => { const q = s < 0 ? L : Rr; to(thigh, q[0], 0, s * q[2]); to(shin, -q[1], 0, 0); });
+    k.arms.forEach(({ arm, fore, s }) => { const q = s < 0 ? A : B; to(arm, q[0], 0, s * q[1]); to(fore, q[2], 0, s * q[3]); });
+    to(k.chest, bow + swing * .2, Math.sin(k.run) * a * .2 + twist - swing * .35, sway); k.chest.scale.setScalar(1 + breath * .5);
+    to(k.head, nod, clamp(face - k.turn - twist, -1, 1) * (joy ? 0 : .8), -sway * .5, ease);  // eyes on the ball
+    to(k.body, 0, -Math.sin(k.run) * a * .12, 0);
+    // Keep the lower foot on the grass
+    const drop = q => Math.cos(q[0]) * .47 + Math.cos(q[0] - q[1]) * .5, low = Math.max(drop(L), drop(Rr));
+    const y = sink ? -sink : clamp(low - .97, -.2, 0) * (.5 + wide * .5) + hop;
+    k.body.position.y += (y - k.body.position.y) * quick;
   }
 
   const ray = new THREE.Raycaster(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), spot = new THREE.Vector3();
   const inBox = (x, z) => ({ x: clamp(x, -BOX.x, BOX.x), z: clamp(z, BOX.front, BOX.back) });
-  let finger = null;
+  const fingers = new Map();
   function point(e) {
-    if (e.pointerType === 'mouse' && aiming()) { // aim along the line from the ball to the mouse
+    const f = fingers.get(e.pointerId);
+    if (e.pointerType === 'mouse') {
       ray.setFromCamera({ x: e.clientX / innerWidth * 2 - 1, y: 1 - e.clientY / innerHeight * 2 }, camera);
-      if (ray.ray.intersectPlane(ground, spot) && spot.z < ball.z - .5) setAim(ball.x + (spot.x - ball.x) * (-L - ball.z) / (spot.z - ball.z));
-    } else if (e.pointerType === 'mouse') {           // the keeper runs to the mouse
-      ray.setFromCamera({ x: e.clientX / innerWidth * 2 - 1, y: 1 - e.clientY / innerHeight * 2 }, camera);
-      if (ray.ray.intersectPlane(ground, spot)) aim = inBox(spot.x, spot.z);
-    } else if (finger && finger.id === e.pointerId) { // the keeper copies the finger, wherever it is
-      const m = 2 * view * Math.tan(Math.PI / 8) / innerHeight * 1.3, from = aim || me;
-      if (aiming()) setAim(aimX + (e.clientX - finger.x) * m);
-      else aim = inBox(from.x + (e.clientX - finger.x) * m, from.z + (e.clientY - finger.y) * m * 1.3);
-      finger.x = e.clientX; finger.y = e.clientY;
+      if (!ray.ray.intersectPlane(ground, spot)) return;
+      if (aiming() !== 1) me.aim = inBox(spot.x, spot.z);        // the keeper runs to the mouse
+      else if (spot.z < ball.z - .5) setAim(ball.x + (spot.x - ball.x) * (-L - ball.z) / (spot.z - ball.z)); // aim along the line from the ball
+    } else if (f) {                                              // the keeper copies the finger, wherever it is
+      const m = 2 * view * Math.tan(Math.PI / 8) / innerHeight * 1.3, p = f.p, from = p.aim || p;
+      if (aiming() === p.side) setAim(aimX + (e.clientX - f.x) * m);
+      else { const to = inBox(from.x + (e.clientX - f.x) * m, (from.z + (e.clientY - f.y) * m * 1.3) * p.side); p.aim = { x: to.x, z: to.z * p.side }; }
+      f.x = e.clientX; f.y = e.clientY;
     }
   }
   $('view').addEventListener('pointermove', point);
   $('view').addEventListener('pointerdown', e => {
     $('view').setPointerCapture(e.pointerId);
-    if (e.pointerType !== 'mouse') { finger = { id: e.pointerId, x: e.clientX, y: e.clientY }; aim = { x: me.x, z: me.z }; }
     touching = e.pointerType !== 'mouse';
+    if (touching) {
+      const p = mode === 'duel' && e.clientY < innerHeight * .45 ? cpu : me; // two players share the screen
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, p }); p.aim = { x: p.x, z: p.z };
+    }
     point(e);
-    if (!touching && aiming()) holder.hold = 0;  // click to shoot
+    if (!touching && aiming() === 1) holder.hold = 0;  // click to shoot
   });
-  for (const n of ['pointerup', 'pointercancel']) $('view').addEventListener(n, () => {
-    if (finger && n === 'pointerup' && aiming() && holder.hold < AIM_TIME - .25) holder.hold = 0; // let go to shoot
-    finger = null;
+  for (const n of ['pointerup', 'pointercancel']) $('view').addEventListener(n, e => {
+    const f = fingers.get(e.pointerId);
+    if (f && n === 'pointerup' && aiming() === f.p.side && holder.held > .25) holder.hold = 0; // let go to shoot
+    fingers.delete(e.pointerId);
   });
 
   const axis = new THREE.Vector3();
   let last = performance.now(), left = 0, seconds = 0;
+  // If this device struggles, use lighter graphics: fewer dots, half the fans, simpler shadows.
+  let slowFrames = 0, counted = 0;
+  function checkSpeed(ms) {
+    if (light || state !== 'playing' || ms > 250) return;
+    counted++; if (ms > 30) slowFrames++;
+    if (counted < 90) return;
+    if (slowFrames > 50) { light = true; fans.count = Math.round(crowd.length / 2); renderer.shadowMap.type = THREE.BasicShadowMap; sun.shadow.mapSize.set(1024, 1024); sun.shadow.map?.dispose(); sun.shadow.map = null; fit(); }
+    counted = slowFrames = 0;
+  }
   function frame(now) {
+    checkSpeed(now - last);
     const dt = Math.min((now - last) / 1000, .1); last = now;
     const live = state === 'playing';
     if (live) { left += dt; while (left >= 1 / 120 && state === 'playing') { step(1 / 120); left -= 1 / 120; } }
     if (state !== 'paused') {
       seconds += dt; cheer = Math.max(0, cheer - dt);
-      pose(red, me, dt); pose(blue, cpu, dt); team.forEach((k, i) => pose(k, mates[i], dt));
+      pose(red, me, dt, 0); pose(blue, cpu, dt, 1); team.forEach((k, i) => pose(k, mates[i], dt, i + 1));
       const targets = mode === 'targets' && state !== 'menu';
-      blue.g.visible = !targets; team.forEach((k, i) => { k.g.visible = !targets || i < 2; });
+      blue.g.visible = !targets && !champion(); team.forEach((k, i) => { k.g.visible = !targets || i < 2; });
       signs.forEach((g, i) => {
         const b = boards[i]; g.visible = targets;
         g.position.set(b.x, 0, b.z);
         g.rotation.x = b.down ? -Math.min(1, (1.1 - b.down) * 6, b.down * 5) * 1.5 : 0; // knocked flat, then back up
       });
-      orb.position.set(ball.x, ball.y, ball.z);
-      const v = Math.hypot(ball.vx, ball.vz);
-      if (v > .05 && live) orb.rotateOnWorldAxis(axis.set(ball.vz / v, 0, -ball.vx / v), v * dt / R * .6);
-      const glow = inNet || calm.matches ? 0 : clamp((v - 13) / 14, 0, 1);
+      orb.position.set(first.x, first.y, first.z); orb2.position.set(second.x, second.y, second.z);
+      orb2.visible = !!spare; orb.scale.setScalar(R / BALL);
+      const v = Math.hypot(first.vx, first.vz);
+      for (const [o, b] of [[orb, first], [orb2, second]]) {
+        const w = Math.hypot(b.vx, b.vz);
+        if (w > .05 && live) o.rotateOnWorldAxis(axis.set(b.vz / w, 0, -b.vx / w), w * dt / R * .6);
+      }
+      for (const kind in boxes) {
+        const o = boxes[kind]; o.visible = !!pickup && pickup.kind === kind;
+        if (o.visible) { o.position.set(pickup.x, 1.15 + Math.sin(seconds * 3) * .12, pickup.z); o.rotation.y = Math.sin(seconds * 1.6) * .6; }
+      }
+      for (const e of [-1, 1]) goals[e].scale.x += (goalAt(e) / GOAL - goals[e].scale.x) * Math.min(1, dt * 10);
+      for (const b of ends) { const w = W - GOAL * goals[b.e].scale.x; b.o.scale.x = w / (W - GOAL); b.o.position.x = b.x * (W - w / 2); }
+      const kitWant = mode === 'cup' ? round + 1 : 0;
+      if (kitWant !== kitNow) {
+        kitNow = kitWant; const c = CUP[round];
+        for (const k of [blue, team[2], team[3]]) kitNow ? k.kit(c.shirt, c.shorts) : k.kit(BLUE.shirt, BLUE.shorts);
+      }
+      trophy.visible = bits.visible = champion();
+      if (champion()) {
+        trophy.rotation.y = seconds * .9; orb.visible = false;
+        if (!calm.matches) drops.forEach(d => { d.y -= d.s * dt; d.r += dt * 4; if (d.y < 0) d.y = 9; });
+        drops.forEach((d, i) => { dummy.position.set(d.x, d.y, d.z); dummy.rotation.set(d.r, d.r * .7, 0); dummy.updateMatrix(); bits.setMatrixAt(i, dummy.matrix); });
+        bits.instanceMatrix.needsUpdate = true;
+      } else orb.visible = true;
+      const glow = inNet || calm.matches ? 0 : clamp((v - 13) / 14, 0, 1), hot = fx.some(e => e.kind === 'fire' && e.side === owner);
+      trail[0].material.color.set(hot ? '#ff9a2e' : '#ffffff');
       trail.forEach((o, i) => {
         const t = (i + 1) * .014;
         o.visible = glow > 0;
-        o.position.set(clamp(ball.x - ball.vx * t, -W, W), Math.max(R, ball.y - ball.vy * t), ball.z - ball.vz * t);
+        o.position.set(clamp(first.x - first.vx * t, -W, W), Math.max(R, first.y - first.vy * t), first.z - first.vz * t); o.scale.setScalar(R / BALL);
+        o.material.color.copy(trail[0].material.color);
         o.material.opacity = glow * .4 * (1 - i / 9);
       });
-      guide.visible = aiming();
+      guide.visible = !!aiming();
       if (guide.visible) {
-        ring.position.x = aimX;
-        dots.forEach((o, i) => { const t = (i + 1.2) / 15; o.position.x = ball.x + (aimX - ball.x) * t; o.position.z = ball.z + (-L - ball.z) * t; });
+        const end = -aiming() * L;
+        ring.position.set(aimX, 0, end);
+        dots.forEach((o, i) => { const t = (i + 1.2) / 15; o.position.x = ball.x + (aimX - ball.x) * t; o.position.z = ball.z + (end - ball.z) * t; });
       }
-      groups.forEach((g, i) => { g.position.y = cheer && !calm.matches ? Math.abs(Math.sin(seconds * 9 + i)) * .45 * Math.min(1, cheer) : 0; });
+      moveFans(dt);
     }
-    const tip = aiming() ? (touching ? 'Drag to aim, let go to shoot' : 'Aim with the mouse or left and right. Click or Space to shoot')
+    const side = aiming(), duel = mode === 'duel', who = duel ? (side > 0 ? 'Red: ' : 'Blue: ') : '';
+    const tip = side ? who + (touching ? (duel ? 'drag to aim, let go to shoot' : 'Drag to aim, let go to shoot')
+      : duel ? (side > 0 ? 'aim, then Space or click to shoot' : 'aim with left and right, Enter to shoot') : 'Aim with the mouse or left and right. Click or Space to shoot')
       : mode === 'pens' && shotSide < 0 && state === 'playing' ? 'Move to save the kick!' : '';
     showInfo();
     if ($('tip').textContent !== tip) $('tip').textContent = tip;
@@ -920,33 +1226,37 @@ const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'righ
                ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down' };
 addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (KEYS[e.code]) { e.preventDefault(); keys[KEYS[e.code]] = true; }
+  const blue = mode === 'duel';
+  if (KEYS[e.code]) { e.preventDefault(); (blue && e.code.startsWith('Arrow') ? keys2 : keys)[KEYS[e.code]] = true; }
+  else if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) { if (state === 'playing') pause(); else if (state === 'paused') go(); }
   else if ((e.code === 'Space' || e.code === 'Enter') && e.target.tagName !== 'BUTTON' && !$('go').disabled) {
     e.preventDefault();
     if (e.repeat) return;
-    if (aiming()) holder.hold = 0;   // shoot
+    const side = aiming();
+    if (blue && state === 'playing') { if (side === (e.code === 'Enter' ? -1 : 1)) holder.hold = 0; } // each player has a shoot key
+    else if (side) holder.hold = 0;   // shoot
     else if (state === 'playing') pause(); else go();
   }
 });
-addEventListener('keyup', e => { if (KEYS[e.code]) keys[KEYS[e.code]] = false; });
+addEventListener('keyup', e => { if (KEYS[e.code]) (mode === 'duel' && e.code.startsWith('Arrow') ? keys2 : keys)[KEYS[e.code]] = false; });
 $('go').onclick = e => { go(); e.currentTarget.blur(); };
 $('pause').onclick = e => { pause(); e.currentTarget.blur(); };
 $('sound').onclick = e => { muted = !muted; e.currentTarget.textContent = muted ? 'Unmute' : 'Mute'; e.currentTarget.blur(); };
 $('quit').onclick = menu;
 $('modes').onclick = e => { if (e.target.dataset.m) { mode = e.target.dataset.m; menu(); } };
 $('levels').onclick = e => { if (e.target.dataset.l) { level = e.target.dataset.l; show(); } };
-addEventListener('blur', () => { keys = {}; pause(); });
+addEventListener('blur', () => { keys = {}; keys2 = {}; pause(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
 // On claude.ai, a match in progress survives a page update. Elsewhere this does nothing.
 const hot = window.claude?.hot;
-hot?.snapshot(() => ({ us, them, level, state, mode, clock, elapsed, kicks }));
+hot?.snapshot(() => ({ us, them, level, state, mode, clock, elapsed, kicks, round }));
 function start(d) {
   if (d?.level) {
-    ({ us, them, level, state, mode = 'classic', clock = 0, elapsed = 0, kicks = kicks } = d);
+    ({ us, them, level, state, mode = 'classic', clock = 0, elapsed = 0, kicks = kicks, round = 0 } = d);
     if (state === 'playing' || state === 'paused') {
-      if (mode === 'classic' && (us >= GOALS_TO_WIN || them >= GOALS_TO_WIN)) state = 'over';
-      else { state = 'paused'; if (drill()) nextKick(); else serve(1); }
+      if (!drill() && mode !== 'timed' && mode !== 'survival' && Math.max(us, them) >= goalsToWin()) state = 'over';
+      else { state = 'paused'; if (mode === 'crazy') newRule(); if (drill()) nextKick(); else serve(1); }
     }
   }
   show();
