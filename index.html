@@ -291,7 +291,8 @@ let fx = [], pickup = null, pickupIn = 4, noteLeft = 0;
 const has = (kind, side) => fx.some(e => e.kind === kind && e.side === side);
 const frozen = side => has('freeze', -side);
 const sizeOf = p => p.mate ? 1 : rule === 'tiny' ? .6 : has('giant', p.side) ? 1.6 : 1;
-const goalAt = end => GOAL * (has('goal', -end) ? 1.35 : 1);   // half the width of the goal at that end
+const SOLO_GOAL = .7;           // 1v1 has smaller goals
+const goalAt = end => GOAL * (sideSize === 1 ? SOLO_GOAL : 1) * (has('goal', -end) ? 1.35 : 1);   // half the width of the goal at that end
 const past = () => L + Math.min(R, .45);                         // how far in counts as a goal
 let clock = 0, elapsed = 0, flight = 0, shotSide = 1, turns = 0, best = {};
 let kicks = { us: [], them: [] };
@@ -504,7 +505,7 @@ function moveMates(dt) {
 function shoot(p) {
   const foe = p.side > 0 ? cpu : me, strong = p.side > 0 || pvp();
   const way = Math.random() < .4 ? Math.sign(Math.random() - .5) : foe.x > 0 ? -1 : 1; // the computer mostly aims away from the keeper
-  const dx = (byHand(p.side) ? aimX : way * (sideSize === 1 ? skill().corner + Math.random() * (3.5 - skill().corner) : 1.7 + Math.random() * 1.9)) - ball.x, dz = -p.side * L - ball.z, d = Math.hypot(dx, dz);
+  const dx = (byHand(p.side) ? aimX : way * (sideSize === 1 ? (skill().corner + Math.random() * (3.5 - skill().corner)) * SOLO_GOAL : 1.7 + Math.random() * 1.9)) - ball.x, dz = -p.side * L - ball.z, d = Math.hypot(dx, dz);
   const v = (strong ? MATE_SHOT : sideSize === 1 ? skill().solo : skill().shot) * (has('fire', p.side) ? 1.35 : 1);
   ball.vx = dx / d * v; ball.vz = dz / d * v; ball.vy = 1.5 + Math.random() * 2.5;
   holder = null; ball.to = null; p.rest = 1; p.kick = 1; owner = p.side; thump(190, .6);
@@ -2385,7 +2386,7 @@ function build() {
   for (const s of [-1, 1]) for (let i = 0; i < 8; i++)
     add(box(.2, .8, L / 4), mat(colors[i % 4]), s * (W + .1), .4, (i + .5) * L / 4 - L, park);
   // End boards beside each goal, and goals that can grow (huge goal power-up)
-  const ends = [], goals = {};
+  const ends = [], goals = {}, soloNet = new THREE.LineSegments();
   for (const x of [-1, 1]) for (const e of [-1, 1]) ends.push({ x, e, o: add(box(W - GOAL, .8, .2), mat(x * e > 0 ? '#ffffff' : '#ffd23f'), x * (W + GOAL) / 2, .4, e * (L + .1), park) });
   // Light netting above the boards, which keeps high balls in
   {
@@ -2397,7 +2398,9 @@ function build() {
     for (let x = -W; x <= W; x += 1) p.push(x, Math.abs(x) < GOAL ? BAR : .8, -L, x, top, -L);
     for (let y = 1.8; y <= top; y += 1) for (const s of [-1, 1]) p.push(s * W, y, -L, y < BAR ? s * GOAL : 0, y, -L);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
-    park.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: .28 })));
+    const thread = new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: .28 }), beside = [], half = GOAL * SOLO_GOAL; park.add(new THREE.LineSegments(g, thread));
+    for (const s of [-1, 1]) { for (let x = Math.ceil(half); x < GOAL; x += 1) beside.push(s * x, .8, -L, s * x, BAR, -L); beside.push(s * half, 1.8, -L, s * GOAL, 1.8, -L); }       // next to the smaller goals of 1v1
+    soloNet.geometry.setAttribute('position', new THREE.Float32BufferAttribute(beside, 3)); soloNet.material = thread; park.add(soloNet);
   }
 
   // ---- Goals: glossy painted posts and a woven net that moves when the ball hits it ----
@@ -3539,6 +3542,7 @@ function build() {
         const o = boxes[kind]; o.visible = !!pickup && pickup.kind === kind;
         if (o.visible) { o.position.set(pickup.x, 1.15 + Math.sin(seconds * 3) * .12, pickup.z); o.rotation.y = Math.sin(seconds * 1.6) * .6; }
       }
+      soloNet.visible = sideSize === 1 && !has('goal', 1);
       for (const e of [-1, 1]) goals[e].scale.x += (goalAt(e) / GOAL - goals[e].scale.x) * Math.min(1, dt * 10);
       for (const b of ends) { const w = W - GOAL * goals[b.e].scale.x; b.o.scale.x = w / (W - GOAL); b.o.position.x = b.x * (W - w / 2); }
       const kitWant = isMatch() ? 100 + mine * 10 + theirs : mode === 'cup' && !linked() ? round + 1 : mode === 'hero' ? H.n > 19 ? 3 : H.n > 9 ? 2 : 0 : guest() ? 9 : 0;
