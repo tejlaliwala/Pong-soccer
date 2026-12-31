@@ -2227,8 +2227,9 @@ function build() {
         float rest = 1.5 - 1.499 * cos(uTime * (.45 + .4 * fract(seed * 11.)) + seed * 50.);
         vec3 pose = rise > 0. ? path(rise, rest, 4., 10., 14. + there * 10.999) : sad > 0. ? path(sad, rest, 33., 7., 38.999)
           : path(clap, rest, 26., 3., 29. + abs(fract(uTime * (1.9 + fract(seed * 19.)) + seed * 9.) * 2. - 1.) * 2.999);
-        vec3 to = cameraPosition - seat.xyz; float a = atan(to.x, to.z) - seat.w; a = mod(a + 3.14159, 6.28318) - 3.14159;
-        float view = abs(a) < .3 ? 0. : abs(a) < .92 ? 1. : 2., flip = a > 0. ? -1. : 1.;
+        float mid = atan(-seat.x, -seat.z) - seat.w; mid = mod(mid + 3.14159, 6.28318) - 3.14159;          // everyone turns a bit towards the middle of the field
+        vec3 to = cameraPosition - seat.xyz; float a = atan(to.x, to.z) - seat.w - mid * .5; a = mod(a + 3.14159, 6.28318) - 3.14159;
+        float view = abs(a) < .3 ? 0. : abs(a) < .92 ? 1. : 2., flip = a > 0. ? 1. : -1.;      // the pictures are turned to the left
         vec2 size = rise > 0. || sad > 0. ? vec2(1.) : vec2(.86, .82), at = vec2(position.x * size.x, position.y * size.y); // arms down: skip the empty part of the picture
         vec2 inCell = vec2(.5 + at.x * flip, at.y) * .985 + .0075;
         vA = cell(pose.x, view, inCell); vB = cell(pose.y, view, inCell);
@@ -2431,6 +2432,12 @@ function build() {
       b.position.set(at[0] - from[0], at[1] - from[1], at[2] - from[2]); b.rest = b.position.clone(); return b;
     });
     PACK.parent.forEach((p, i) => { if (p >= 0) bones[p].add(bones[i]); });
+    // Fingers: 3 joints each, thumb first, left hand and then right. axis is the line each joint bends around
+    const fingers = PACK.fingers.joints[who].map((at, i) => {
+      const b = new THREE.Bone(), first = i % 3 === 0, hand = BONE[i < 15 ? 'LeftHand' : 'RightHand'], from = first ? PACK.joints[who][hand] : PACK.fingers.joints[who][i - 1];
+      b.position.set(at[0] - from[0], at[1] - from[1], at[2] - from[2]); b.axis = V3(...PACK.fingers.axes[who][i]); (first ? bones[hand] : bones[bones.length - 1]).add(b); bones.push(b); return b;
+    });
+    for (const h of [0, 15]) for (let f = 1; f < 5; f++) { const b = fingers[h + f * 3]; b.out = b.axis.clone().cross(fingers[h + f * 3 + 1].position).normalize(); }
     const rig = new THREE.Group(); rig.scale.setScalar(S); rig.add(bones[0]); g.add(rig); g.updateMatrixWorld(true);
     const skeleton = new THREE.Skeleton(bones), ink = document.createElement('canvas').getContext('2d'); ink.canvas.width = ink.canvas.height = 1024;
     const face = new THREE.CanvasTexture(ink.canvas); face.encoding = THREE.sRGBEncoding; face.anisotropy = 8;
@@ -2471,7 +2478,7 @@ function build() {
     const J = PACK.joints[who].map(a => V3(...a)), fix = {}, down = V3(0, -1, 0);
     for (const s of ['Left', 'Right']) for (const [b, c] of [['Arm', 'ForeArm'], ['ForeArm', 'Hand'], ['UpLeg', 'Leg'], ['Leg', 'Foot']])
       fix[s + b] = Q().setFromUnitVectors(J[BONE[s + c]].clone().sub(J[BONE[s + b]]).normalize(), down);
-    return { who, flap: uses.uFlap, kick: 0, g, rig, bones, kit, fix, S, size: 1, keeper: o.keeper, run: Math.random() * 6, amp: 0, side: 0, turn: 0, dive: 0, lean: 0, was: 0, mood: 0, seed: Math.random() * 6, now: null, hit: 9 };
+    return { who, fingers, grip: [[.4, 0, .1, .4], [.4, 0, .1, .4]], flap: uses.uFlap, kick: 0, g, rig, bones, kit, fix, S, size: 1, keeper: o.keeper, run: Math.random() * 6, amp: 0, side: 0, turn: 0, dive: 0, lean: 0, was: 0, mood: 0, seed: Math.random() * 6, now: null, hit: 9 };
   }
   const euler = new THREE.Euler(0, 0, 0, 'XYZ'), turnTo = (x, y, z) => Q().setFromEuler(euler.set(x, y, z));
   // Turn joint angles into bone rotations. legs: [thigh, knee, out, ankle], arms: [forward, out, elbow, twist], spine and head: [bow, turn, tilt]
@@ -2752,6 +2759,24 @@ function build() {
       else { A = B = [-.35, .72, .35, -1.35]; nod = -.5; bow = -.1; }          // hands on hips
     }
     if (!joy && !gutted && keep) turn = clamp(look - k.turn, -.7, .7) * .9;  // a keeper's chest stays towards the ball
+    // Hands: [how closed, how spread, wrist (more is bent inwards), thumb]
+    const HANG = [.3, 0, .1, .35], LOOSE = [.78, 0, .1, .7], BLADE = [.5, 0, .02, .5], FIST = [1.42, 0, .05, 1.25], OPEN = [.1, .13, -.12, .1], FLAT = [.06, .16, -.95, .1], ROUND = [.34, .16, .12, .25];
+    let left1 = HANG, right1 = HANG;
+    if (v > 1.2) left1 = right1 = k.fast > .5 ? BLADE : LOOSE;
+    if (keep) left1 = right1 = save > .1 || alert || k.bend > .3 ? OPEN : ROUND;
+    if (hits || k.lunge > .1 || k.trip > .2) left1 = right1 = [.3, .1, -.15, .25];
+    if (slid) left1 = FLAT;
+    if (falls) left1 = right1 = falls.tilt < -.5 ? FLAT : OPEN;
+    if (keep && p.punch > 0) left1 = right1 = FIST; else if (p.hands || p.throwing > 0) left1 = right1 = ROUND;
+    if (dance === 0) left1 = right1 = [.14, .04, 0, .3]; else if (dance === 1) left1 = right1 = i % 2 ? FIST : OPEN; else if (dance === 2) left1 = right1 = FIST; else if (dance === 3) { left1 = LOOSE; right1 = FIST; }
+    else if (gutted && v < 1.5) left1 = right1 = i % 2 ? [.35, .05, .2, .3] : [.8, 0, .35, .5];
+    [left1, right1].forEach((to, h) => { const now1 = k.grip[h], q = soft(13); to.forEach((x, j) => { now1[j] += (x - now1[j]) * q; }); });
+    k.fingers.forEach((b, n) => {
+      const [shut, wide, , thumb] = k.grip[n < 15 ? 0 : 1], f = Math.floor(n % 15 / 3), j = n % 3;
+      if (!f) { b.quaternion.setFromAxisAngle(b.axis, thumb * [.42, .5, .6][j]); return; }
+      b.quaternion.setFromAxisAngle(b.axis, shut * [.8, 1.1, .75][j] * (.9 + f * .07) + Math.sin(now * 1.1 + f * 1.3 + k.seed) * .025);
+      if (!j && wide) b.quaternion.premultiply(tmpR.setFromAxisAngle(b.out, (f - 2.3) * wide * (n < 15 ? -1 : 1)));
+    });
     const want = figure(k, { L, Rr, A, B, spine: [bow + breath, turn, sway], head: [nod, 0, 0], hips });
 
     // Mix in the recorded running and kicking
@@ -2771,6 +2796,7 @@ function build() {
       if (k.trip > .02 && /Arm$/.test(n) && !/Fore/.test(n)) q.premultiply(tmpR.setFromEuler(euler.set(Math.sin(now * 15 + (n[0] === 'L' ? 0 : 2.4)) * .45 * k.trip, 0, (n[0] === 'L' ? -1 : 1) * .75 * k.trip)));       // off balance: arms flailing
       if (n === 'Hips') q.premultiply(legsQ); else if (/^(LowerBack|Spine|Spine1)$/.test(n)) q.premultiply(backQ);
       if (wKick > .01) q.slerp(upTo(clips.kick, tk, b, tmpR), wKick);
+      if (n === 'LeftHand' || n === 'RightHand') { const h = n[0] === 'L' ? 0 : 1; q.setFromAxisAngle(k.fingers[h * 15 + 6].axis, k.grip[h][2]); }     // the recordings have no real wrists
       k.bones[b].quaternion.slerp(q, quick);
     });
     const bones = k.bones, H = bones[0], N = bones[BONE.Neck], F = bones[BONE.Head];
