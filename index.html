@@ -247,9 +247,10 @@ const shape = { 1: SHAPES[0], [-1]: SHAPES[1] }; let reshape = { 1: RESHAPE, [-1
 // Team size. players: what you picked in the menu. sideSize: how many are on each team right now, with the keeper.
 let players = 5, sideSize = 5, men = mates, zone = BOX, shapes = SHAPES; // men: the outfield players on the pitch. zone: where a keeper may go
 function setTeams(n = drill() || mode === 'hero' ? 5 : isMatch() ? Math.max(2, players) : players) {
-  setField(isMatch() ? fieldFor(n) : SMALL); R = isMatch() ? .21 : BALL;
+  setField(isMatch() ? fieldFor(n) : n === 1 ? SOLO : SMALL); R = isMatch() ? .21 : BALL;
   sideSize = n; men = mates.filter(m => m.slot < n - 1);
-  zone = n === 1 ? { x: W - .5, front: .6, back: BOX.back } : BOX;    // alone, you run anywhere in your own half
+  zone = n === 1 ? { x: W - .5, front: .6, back: L - .7 } : BOX;    // alone, you run anywhere in your own half
+  if (n === 1) for (const p of [me, cpu]) { p.x = clamp(p.x, -zone.x, zone.x); p.z = p.side * clamp(p.z * p.side, zone.front, zone.back); }
   shapes = n === 1 ? SHAPES1 : n === 2 ? SHAPES2 : n === 3 ? SHAPES3 : SHAPES;
   [1, -1].forEach((side, i) => { if (!shapes.includes(shape[side])) shape[side] = shapes[i]; });
 }
@@ -503,6 +504,7 @@ function moveMates(dt) {
     const m = (.8 - d) * Math.min(1, dt * 10) / d, ka = a === holder ? 0 : 1, kb = b === holder ? 0 : 1;
     a.x -= dx * m * ka; a.z -= dz * m * ka; b.x += dx * m * kb; b.z += dz * m * kb;
   }
+  for (const m of men) { m.x = clamp(m.x, .3 - W, W - .3); m.z = clamp(m.z, .3 - L, L - .3); }      // nobody gets pushed off the field
 }
 function shoot(p) {
   const foe = p.side > 0 ? cpu : me, strong = p.side > 0 || pvp();
@@ -540,7 +542,7 @@ function moveCpu(dt) {
   if (spare && danger(spare.ball) < danger(ball)) swap();
   const lv = skill(), ahead = ball.z - cpu.z;
   let tx = clamp(ball.x * lv.angle, -1.8, 1.8), tz = 1.4 - L, dash = lv.speed, side = lv.speed;
-  if (sideSize === 1 && timer <= 0 && ball.z < .7 && Math.hypot(ball.vx, ball.vz) < 13 && (ball.z < -4 || Math.hypot(ball.x - cpu.x, ahead) < Math.hypot(ball.x - me.x, ball.z - me.z) + 1)) { // alone: go and get a loose ball, unless you will be there first
+  if (sideSize === 1 && timer <= 0 && ball.z < .7 && Math.hypot(ball.vx, ball.vz) < 13 && (ball.z < -L * .28 || Math.hypot(ball.x - cpu.x, ahead) < Math.hypot(ball.x - me.x, ball.z - me.z) + 1)) { // alone: go and get a loose ball, unless you will be there first
     const quick = lv.track + 1.2, soon = ball.x + ball.vx * .15, slope = ((cpu.spot || 0) - ball.x) / (L - ball.z);
     if (Math.hypot(ball.x - cpu.x, ahead) > 2.6) cpu.spot = (Math.random() < .3 ? 1 : -1) * Math.sign(me.x || 1) * lv.corner * SOLO_GOAL;   // a corner, mostly away from you
     const line = clamp(soon - clamp(slope / .42, -.9, .9) * cpu.arms * sizeOf(cpu) + cpu.err * .12, -zone.x, zone.x);        // hit off the middle of the body it flies off to the side
@@ -549,12 +551,12 @@ function moveCpu(dt) {
     else { tx = line; tz = ball.z - 1.8; }
     return run(cpu, clamp((tx - cpu.x) * 10, -quick, quick), clamp((tz - cpu.z) * 10, -quick, quick), 60, dt);
   }
-  if (ball.vz < -.5 || ball.z < -7) {
+  if (ball.vz < -.5 || ball.z < -L / 2) {
     const near = clamp((ball.z + L) / 8, .25, 1);  // judges better as the ball gets close
     tx = ball.x + cpu.err * near;
     if (ball.vz < -14) { side = lv.save; tx = ball.x + ball.vx / -ball.vz * (ball.z - cpu.z) * .8 + cpu.err * near; } // a shot: go where it is heading
-    if (ahead < -.1) tz = -BOX.back;                 // ball got behind: hurry back
-    else if (ball.z < 1.5 - BOX.front && ahead < 1.2 + Math.max(0, -ball.vz) * .22 && Math.abs(ball.x - cpu.x) < 1.6) { tz = 0; dash = lv.power; }
+    if (ahead < -.1) tz = -zone.back;                // ball got behind: hurry back
+    else if (ball.z < 1.5 - BOX.front + SMALL.L - L && ahead < 1.2 + Math.max(0, -ball.vz) * .22 && Math.abs(ball.x - cpu.x) < 1.6) { tz = 0; dash = lv.power; }
   }
   run(cpu, clamp((tx - cpu.x) * 10, -side, side), clamp((tz - cpu.z) * 10, -dash, dash), 60, dt);
 }
@@ -981,7 +983,7 @@ function powerUps(dt) {
   if (!pickup) {
     if ((pickupIn -= dt) > 0) return;
     const kinds = Object.keys(POWERS);
-    pickup = { kind: kinds[Math.floor(Math.random() * kinds.length)], x: (Math.random() * 2 - 1) * 5, z: (Math.random() * 2 - 1) * 6 };
+    pickup = { kind: kinds[Math.floor(Math.random() * kinds.length)], x: (Math.random() * 2 - 1) * 5 * W / SMALL.W, z: (Math.random() * 2 - 1) * 6 * L / SMALL.L };
   } else if (owner && Math.hypot(ball.x - pickup.x, ball.z - pickup.z) < R + .75 && ball.y < 2.4) {
     const p = POWERS[pickup.kind];
     fx = fx.filter(e => e.kind !== pickup.kind || e.side !== owner);
@@ -1159,6 +1161,8 @@ const TEAMS = [
   { name: 'Black Panthers', short: 'BLK', shirt: '#22242c', shorts: '#22242c', glow: '#ff4b3e', men: ['Cole', 'Reyes', 'Toure', 'Penn', 'Abara'] }
 ];
 let mine = 0, theirs = 1;        // which teams are playing
+const SOLO_FIELD = .75;          // 1v1 has a smaller field: this times the normal length and width
+const SOLO = { W: W * SOLO_FIELD, L: L * SOLO_FIELD, GOAL, BAR };
 const SMALL = { W, L, GOAL, BAR }, LARGE = { W: 13, L: 20, GOAL: 2.9, BAR: 2.3, box: { x: 7, deep: 7 }, spot: 7 };
 // The fewer players, the smaller the field
 const MEDIUM = { W: 10, L: 15.5, GOAL: 2.65, BAR: 2.25, box: { x: 5.8, deep: 5.6 }, spot: 6 }, TINY = { W: 8, L: 12, GOAL: 2.4, BAR: 2.2, box: { x: 4.8, deep: 4.4 }, spot: 5.2 };
@@ -2318,7 +2322,7 @@ function build() {
   const LEAN = 'float leanAt(vec2 p, vec3 f) { return step(abs(p.x), f.x) * step(abs(p.y), f.y) * clamp(sin((p.y + f.y) / f.z * 3.14159) * 18., -1., 1.); }\n';
   const ground0 = (map, w, h, field = [0, 0, 1]) => {
     const m = new THREE.MeshStandardMaterial({ map, roughness: .88, metalness: 0 }), tiled = map.repeat.x > 1; m.customProgramCacheKey = () => tiled ? 'lawn' : 'turf'; m.onBeforeCompile = sh => {
-      Object.assign(sh.uniforms, { uStrands: { value: strands }, uDents: { value: dents }, uSpan: { value: new THREE.Vector2(w, h) }, uField: { value: new THREE.Vector3(...field) }, uShade, uShadeSpan: shadeSpan, uKeyShade: keyShade, uNight });
+      Object.assign(sh.uniforms, { uStrands: { value: strands }, uDents: { value: dents }, uSpan: { value: w.isVector2 ? w : new THREE.Vector2(w, h) }, uField: { value: field.isVector3 ? field : new THREE.Vector3(...field) }, uShade, uShadeSpan: shadeSpan, uKeyShade: keyShade, uNight });
       sh.fragmentShader = '#undef USE_ENVMAP\nuniform sampler2D uStrands, uDents, uShade; uniform vec2 uSpan, uShadeSpan; uniform vec3 uField; vec2 dent; float lean;\n' + SHADE + LEAN + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
         vec2 at = vUv${tiled ? ' / 50.' : ''} * uSpan, spot = vec2(at.x - uSpan.x * .5, uSpan.y * .5 - at.y);                  // metres from the corner, and from the middle
         { vec3 a = texture2D(uStrands, at * .9).rgb, b = texture2D(uStrands, at.yx * .31).rgb; diffuseColor.rgb *= .5 + a * 1.05 + b * .55; }
@@ -2380,18 +2384,17 @@ function build() {
       for (const y of [640, pl - 640]) { g.beginPath(); g.arc(pw / 2, y, 9, 0, 7); g.fill(); } // penalty spots
     });
   });
-  const flat = (w, h, m, y) => { const o = add(new THREE.PlaneGeometry(w, h), m, 0, y, 0, park, false); o.rotation.x = -Math.PI / 2; };
+  const flat = (w, h, m, y) => { const o = add(new THREE.PlaneGeometry(w, h), m, 0, y, 0, park, false); o.rotation.x = -Math.PI / 2; return o; };
   const lawn = paint(256, 256, g => { g.fillStyle = '#41672d'; g.fillRect(0, 0, 256, 256); blades(g, 256, 256, 2500); }); lawn.wrapS = lawn.wrapT = THREE.RepeatWrapping; lawn.repeat.set(50, 50);
   flat(200, 200, ground0(lawn, 200, 200), -.02);
-  flat(W * 2, L * 2, ground0(pitch, W * 2, L * 2, [W, L, L / 7]), 0);
-  const parkSpan = [W * 2, L * 2];
+  const parkSpan = new THREE.Vector2(W * 2, L * 2), parkLines = new THREE.Vector3(W, L, L / 7), grass0 = flat(W * 2, L * 2, ground0(pitch, parkSpan, 0, parkLines), 0), fence = new THREE.Group(); park.add(fence);      // fence: the boards and netting at the sides
 
   // Side boards that the ball bounces off
   const colors = ['#ffffff', '#d92332', '#ffffff', '#1f5fd0'];
   for (const s of [-1, 1]) for (let i = 0; i < 8; i++)
-    add(box(.2, .8, L / 4), mat(colors[i % 4]), s * (W + .1), .4, (i + .5) * L / 4 - L, park);
+    add(box(.2, .8, L / 4), mat(colors[i % 4]), s * (W + .1), .4, (i + .5) * L / 4 - L, fence);
   // End boards beside each goal, and goals that can grow (huge goal power-up)
-  const ends = [], goals = {}, soloNet = new THREE.LineSegments();
+  const ends = [], goals = {};
   for (const x of [-1, 1]) for (const e of [-1, 1]) ends.push({ x, e, o: add(box(W - GOAL, .8, .2), mat(x * e > 0 ? '#ffffff' : '#ffd23f'), x * (W + GOAL) / 2, .4, e * (L + .1), park) });
   // Light netting above the boards, which keeps high balls in
   {
@@ -2403,9 +2406,7 @@ function build() {
     for (let x = -W; x <= W; x += 1) p.push(x, Math.abs(x) < GOAL ? BAR : .8, -L, x, top, -L);
     for (let y = 1.8; y <= top; y += 1) for (const s of [-1, 1]) p.push(s * W, y, -L, y < BAR ? s * GOAL : 0, y, -L);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
-    const thread = new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: .28 }), beside = [], half = GOAL * SOLO_GOAL; park.add(new THREE.LineSegments(g, thread));
-    for (const s of [-1, 1]) { for (let x = Math.ceil(half); x < GOAL; x += 1) beside.push(s * x, .8, -L, s * x, BAR, -L); beside.push(s * half, 1.8, -L, s * GOAL, 1.8, -L); }       // next to the smaller goals of 1v1
-    soloNet.geometry.setAttribute('position', new THREE.Float32BufferAttribute(beside, 3)); soloNet.material = thread; park.add(soloNet);
+    const thread = new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: .28 }); fence.add(new THREE.LineSegments(g, thread));
   }
 
   // ---- Goals: glossy painted posts and a woven net that moves when the ball hits it ----
@@ -2962,15 +2963,21 @@ function build() {
   }
   const spot0 = new THREE.Vector3(), looking = new THREE.Vector3();
   let view = 20;
+  // 1v1 is played on a smaller field: everything on the grass moves in, the stands stay
+  let parkNow = 1;
+  function parkSize() {
+    const k = W / SMALL.W; if (isMatch() || parkNow === k) return; parkNow = k;
+    grass0.scale.set(k, k, 1); fence.scale.set(k, 1, k); parkSpan.set(W * 2, L * 2); parkLines.set(W, L, L / 7); for (const e of [-1, 1]) goals[e].position.z = e * (L - SMALL.L); fit();
+  }
   // A wide screen gets a longer lens from further back. A short lens stretches everything near the left and right edges
   const lens = (fov, aspect) => { const t = Math.tan(fov * Math.PI / 360); return Math.min(t, Math.max(.62 / aspect, t * .5)); };
   function fit() {
     const w = wide0 = Math.max(1, $('view').clientWidth), h = high0 = Math.max(1, $('view').clientHeight);
     renderer.setPixelRatio(Math.min(devicePixelRatio || 1, SHARP[thrift])); renderer.setSize(w, h, false);
     camera.aspect = w / h; shot = null;
-    const d = view = Math.max(19, (W + .9) / (Math.tan(Math.PI / 8) * camera.aspect)); // whole width always in view
+    const d = view = Math.max(19 * parkNow, (SMALL.W * parkNow + .9) / (Math.tan(Math.PI / 8) * camera.aspect)); // whole width always in view
     const t = lens(45, camera.aspect), far = Math.tan(Math.PI / 8) / t, mid = w > h ? 1 : 0; camera.fov = Math.atan(t) * 360 / Math.PI;
-    camera.position.set(0, d * .64 * far, mid + (L * .85 + d * .78 - mid) * far);
+    camera.position.set(0, d * .64 * far, mid + (SMALL.L * parkNow * .85 + d * .78 - mid) * far);
     camera.lookAt(0, 0, mid);
     camera.updateProjectionMatrix();
   }
@@ -3491,7 +3498,7 @@ function build() {
   function feel(dt) {
     const v = Math.hypot(first.vx, first.vy, first.vz), hard = isMatch() ? 17 : 15;
     if (state === 'playing') { if (v - fastWas > 8 && v > hard && !inNet) jolt = Math.max(jolt, clamp((v - hard + 6) / 26, .25, .6)); if (party && party !== partyWas) jolt = 1; }
-    const push = clamp(pushWas.length() * .036, .16, .75); if (inNet && push > .16 && push > netPush.value.length() * Math.exp(-netHit.value.w * 2.4) && pushWas.distanceTo(first1.set(first.vx, first.vy, first.vz)) > 3) { netHit.value.set(first.x, first.y, first.z, 0); netPush.value.copy(pushWas).normalize().multiplyScalar(push); }   // the ball meets the net
+    const push = clamp(pushWas.length() * .036, .16, .75); if (inNet && push > .16 && push > netPush.value.length() * Math.exp(-netHit.value.w * 2.4) && pushWas.distanceTo(first1.set(first.vx, first.vy, first.vz)) > 3) { netHit.value.set(first.x / goals[Math.sign(first.z) || 1].scale.x, first.y, first.z - Math.sign(first.z) * (isMatch() ? 0 : L - SMALL.L), 0); netPush.value.copy(pushWas).normalize().multiplyScalar(push); }   // the ball meets the net
     netHit.value.w += dt; breeze.value += dt; pushWas.set(first.vx, first.vy, first.vz); fastWas = v; partyWas = party; jolt *= Math.exp(-dt * 5.5); if (calm.matches) jolt = 0;
   }
   const first1 = new THREE.Vector3();
@@ -3527,7 +3534,7 @@ function build() {
     const dt = Math.min((now - last) / 1000, .1); last = now; if (refit()) { cam.key = ''; if (angled) angled = 'new'; }
     readControls(); const live = state === 'playing'; if (live) followMouse();
     if (live) { left += dt; while (left >= 1 / 120 && state === 'playing') { step(1 / 120); left -= 1 / 120; } }
-    heroCamera(dt); matchCamera(dt); pickedCamera(dt);              // also while paused, so that you can see what you pick
+    parkSize(); heroCamera(dt); matchCamera(dt); pickedCamera(dt);              // also while paused, so that you can see what you pick
     if (hourNow !== hour) lightUp();
     if (state !== 'paused') {
       seconds += dt; cheer = Math.max(0, cheer - dt);
@@ -3562,9 +3569,8 @@ function build() {
         const o = boxes[kind]; o.visible = !!pickup && pickup.kind === kind;
         if (o.visible) { o.position.set(pickup.x, 1.15 + Math.sin(seconds * 3) * .12, pickup.z); o.rotation.y = Math.sin(seconds * 1.6) * .6; }
       }
-      soloNet.visible = sideSize === 1 && !has('goal', 1);
       for (const e of [-1, 1]) goals[e].scale.x += (goalAt(e) / GOAL - goals[e].scale.x) * Math.min(1, dt * 10);
-      for (const b of ends) { const w = W - GOAL * goals[b.e].scale.x; b.o.scale.x = w / (W - GOAL); b.o.position.x = b.x * (W - w / 2); }
+      for (const b of ends) { const w = W - GOAL * goals[b.e].scale.x; b.o.scale.x = w / (SMALL.W - GOAL); b.o.position.z = b.e * (L + .1); b.o.position.x = b.x * (W - w / 2); }
       const kitWant = isMatch() ? 100 + mine * 10 + theirs : mode === 'cup' && !linked() ? round + 1 : mode === 'hero' ? H.n > 19 ? 3 : H.n > 9 ? 2 : 0 : guest() ? 9 : 0;
       if (kitWant !== kitNow) {
         kitNow = kitWant; const c = CUP[(kitNow - 1) % 3];
@@ -3608,7 +3614,7 @@ function build() {
     showInfo();
     if ($('tip').textContent !== (gameTip || heroTip || tip)) $('tip').textContent = gameTip || heroTip || tip;
     $('pass').hidden = alone || !(side === 1 || (duel && side === -1));
-    if (isMatch()) growGrass(dt, arena.userData.turf, arena.userData.w, arena.userData.h, [W, L, L / 5]); else growGrass(dt, pitch, ...parkSpan, [W, L, L / 7]);
+    if (isMatch()) growGrass(dt, arena.userData.turf, arena.userData.w, arena.userData.h, [W, L, L / 5]); else growGrass(dt, pitch, parkSpan.x, parkSpan.y, [W, L, L / 7]);
     feel(dt); picture();
     requestAnimationFrame(frame);
   }
