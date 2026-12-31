@@ -2975,6 +2975,28 @@ function build() {
   const pump = Q(), middle = PACK.bones.map((_, b) => { const m = Q(0, 0, 0, 0), c = clips.run.q[b]; for (const q of c) { const w = q.dot(c[0]) < 0 ? -1 : 1; m.x += q.x * w; m.y += q.y * w; m.z += q.z * w; m.w += q.w * w; } return m.normalize(); });
   const DANCES = 4, tmpQ = Q(), tmpR = Q(), tmpV = V3(), ONE = Q();
   const smooth = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+  // A keeper's dive, in steps: push off, full stretch, land on the side, tuck, up on one knee, standing. near is the side they dive to.
+  // [seconds after the step before (0: when the ball gets here), how far the body tips over, bend forward, twist, near leg, far leg, near arm, far arm]
+  const DIVE = [
+    [.07, .3, -.42, .1, [.95, 1.35, .3], [.15, .35, .42], [1.1, .5, .5, 0], [.9, .4, .7, 0]],
+    [0, 1.4, .06, 0, [.12, .3, .05], [.62, 1.15, .2], [2.85, .1, .08, 0], [2.7, .05, .12, 0]],
+    [.13, 1.52, -.06, .05, [.3, .6, .05], [.45, .9, .18], [2.6, .1, .3, 0], [2.2, .05, .4, 0]],
+    [.16, 1.28, -.5, .35, [1.25, 1.7, .1], [1.1, 1.35, .15], [1.5, .3, 1, 0], [1.2, .1, .9, 0]],
+    [.17, .55, -.62, .2, [.75, 1.95, .2], [1.35, 1.5, .25], [.45, .75, .25, 0], [.7, .3, .8, 0]],
+    [.16, .1, -.45, 0, [.8, 1.3, .24], [.75, 1.2, .24], [.5, .5, .9, 0], [.5, .45, 1, 0]],
+    [.12, 0, -.31, 0, [.52, .94, .21], [.52, .94, .21], [.5, .42, 1.05, 0], [.5, .42, 1.05, 0]]
+  ];
+  // Where a dive is after t seconds, when the ball gets here after t1. Down and up again always takes DIVE_TIME
+  const DIVE_TIME = .7, GET_UP = DIVE.slice(2).reduce((sum, b) => sum + b[0], 0);
+  function diveAt(t, t1) {
+    let a = DIVE[DIVE.length - 1], at = 0;
+    for (const b of DIVE) {
+      const n = DIVE.indexOf(b), long = n > 1 ? b[0] * (DIVE_TIME - t1) / GET_UP : n ? t1 - DIVE[0][0] : b[0];
+      if (t < at + long) { const u = (t - at) / long, w = u * .4 + smooth(u) * .6, mix = (p, q) => Array.isArray(p) ? p.map((v, j) => v + (q[j] - v) * w) : p + (q - p) * w; return a.map((v, j) => mix(v, b[j])); }
+      a = b; at += long;
+    }
+    return null;
+  }
   function pose(k, p, dt, i) {
     const v = Math.hypot(p.vx, p.vz), front = -p.vz * p.side, side = p.vx * p.side; // as the player sees it
     const soft = r => 1 - Math.exp(-dt * r), ease = soft(12);
@@ -2983,7 +3005,7 @@ function build() {
     k.amp += ((v > .3 ? clamp(.3 + v / 7, 0, 1) : 0) - k.amp) * ease; k.side += (clamp(side / 8, -1, 1) - k.side) * ease;
     const dx = ball.x - p.x, dz = ball.z - p.z, face = p.hands === 1 && p.fz ? Math.atan2(-p.fx * p.side, -p.fz * p.side) : p.side > 0 ? Math.atan2(-dx, -dz) : Math.atan2(dx, dz);
     const run = Math.atan2(-side, front), look = clamp(face, -.6, .6);
-    if (keep) k.turn += ((joy && v < 1 ? Math.sin(now * 1.3) * .8 : look + (clamp(Math.atan2(-side, Math.max(front, .8)), -1.3, 1.3) - look) * sprint) - k.turn) * ease; // a keeper always faces up the pitch
+    if (keep) k.turn += ((joy && v < 1 ? Math.sin(now * 1.3) * .8 : look + (clamp(Math.atan2(-side, Math.max(front, .8)), -1.3, 1.3) - look) * sprint * (1 - .85 * smooth((Math.abs(side) / (v || 1) - .5) / .3))) * (k.fly ? 0 : 1) - k.turn) * (k.fly ? soft(22) : ease); // a keeper always faces up the pitch
     else {
       // Everyone else turns the way they run. Walking or standing, they turn to the ball, once it is well to one side
       k.pace = v > (k.pace ? 2.1 : 2.9);
@@ -3005,9 +3027,25 @@ function build() {
     if (p.kick > k.kick + .3) k.hit = 0;                           // a new kick
     p.kick = Math.max(0, p.kick - dt * 3.2); k.kick = p.kick; k.hit += dt;
 
-    // Diving saves, at full stretch for penalties
-    const near = k.keeper && !inNet && !holder && state === 'playing' && -ball.vz * p.side < -13 && Math.abs(dz) < 6 && Math.abs(dx) > .8;
-    const far = mode === 'pens' && k.keeper && !holder && flight < 1.2 && state === 'playing' ? k.side * 1.05 : isMatch() ? (k.keeper ? (p.da || 0) * p.side : 0) : near ? clamp(dx * p.side * .3, -.8, .8) : 0;
+    // Diving saves. A dive starts when a hard shot is about to pass to one side, and at penalties also when you run for a corner
+    let dived = null; const until = -dz * p.side / (ball.vz * p.side), gone = until > .02 && until < .4 && ball.vz * p.side > 13;         // seconds until the ball is level with the keeper
+    if (!keep || isMatch() || state !== 'playing' || p === holder && !k.fly) k.fly = null;
+    else if (!k.fly && !holder && !inNet && gone && Math.abs(dz) < 7 && !frozen(p.side) && seconds > (k.flyNext || 0)) {
+      const x = ball.x + ball.vx * until, to = (x - p.x - p.vx * until * .5) * p.side, race = mode === 'pens' && p.side === -shotSide && Math.abs(side) > 3;
+      if (race || Math.abs(to) > .7 && Math.abs(to) < 3.4 && Math.abs(x) < goalAt(p.side) + .5) {
+        const y = clamp(ball.y + ball.vy * until - GRAVITY / 2 * until * until, R, 2.3);
+        k.fly = { t: 0, s: Math.sign(race ? side : to) || 1, t1: clamp(until, .18, .3), high: clamp(y - .45, .06, .95) };
+      }
+    }
+    if (k.fly) {
+      k.fly.t += dt;
+      dived = diveAt(k.fly.t, k.fly.t1); if (!dived) { k.fly = null; k.flyNext = seconds + .15; }
+    }
+    k.flew = (k.flew || 0) + ((dived ? 1 : 0) - (k.flew || 0)) * soft(dived ? 40 : 16); const down = k.fly ? smooth(k.fly.t / .08) : 0;
+    // Going sideways a keeper shuffles: one foot steps out, the other one closes up, and the chest stays towards the ball
+    k.shuffle = (k.shuffle || 0) + ((keep && !dived && !joy ? smooth((Math.abs(side) - .35) / .9) * smooth((Math.abs(side) / (v || 1) - .5) / .3) : 0) - (k.shuffle || 0)) * soft(12);
+    k.step = (k.step || 0) + dt * clamp(v / 1.15, 1.2, 4.4);
+    const far = isMatch() && k.keeper ? (p.da || 0) * p.side : 0;
     k.dive += (far - k.dive) * soft(isMatch() ? 18 : far ? 14 : 5);                // quick to dive, slower to get up
     const dive = Math.abs(k.dive), away = Math.sign(k.dive), save = smooth(dive / .5);
     const alert = keep && state === 'playing' && !holder && ball.vz * p.side > 4 && Math.abs(dz) < 9 || keep && isMatch() && state === 'playing' && openPlay() && holder && holder.side !== p.side && Math.hypot(dx, dz) < 6 ? 1 : 0; k.reach = (k.reach || 0) + (alert - (k.reach || 0)) * soft(9);
@@ -3045,6 +3083,17 @@ function build() {
     if (p.hands === 1) { if (!(k.bend > .5)) A = B = p.leap > .1 ? [2.7, .1, .3, -.1] : [.3, .2, 1.45, -.45]; bow -= .1; } else if (keep && p.throwing > 0) { const q = 1 - p.throwing / .45; A = [.9, .3, .3, 0]; B = [2.7 - q * 2.2, .25, .7 * (1 - q), 0]; bow = .1 - q * .4; turn = .35 - q * .7; L = [.5, .3, .1]; Rr = [-.3, .3, .1]; } else if (p.hands === 2) { A = B = [2.75, .1, .75, 0]; bow = .08; } else if (p.throwing > 0) { A = B = [1.5, .1, .25, 0]; bow = -.35; }
     else if (p === holder && v < .9) { L = [.16, .3, .12]; Rr = [.62, .95 + Math.sin(now * 5) * .05, .06, -.1]; A = [-.1, .5, .5, 0]; B = [.15, .42, .5, 0]; bow = -.12; nod = -.35; } // foot on the ball
     if (k.lunge > .02) { const m = (a, b) => a.map((x, i) => x + ((b[i] || 0) - x) * k.lunge); L = m(L, [.35, 1.15, .22]); Rr = m(Rr, [1.15, .2, .1, .5]); A = m(A, [.7, .85, .5, 0]); B = m(B, [-.75, .75, .5, 0]); bow += (-.32 - bow) * k.lunge; turn = -.3 * k.lunge; }          // the tackling leg goes in, arms out for balance
+    if (k.shuffle > .02) {
+      const f = k.step - Math.floor(k.step), wide = (1 - Math.cos(f * Math.PI * 2)) / 2, beat = Math.sin(f * Math.PI * 2), quick1 = clamp((v - 4) / 6, 0, 1), m = (a, b) => a.map((v, j) => v + ((b[j] ?? 0) - v) * k.shuffle);
+      const foot = s => { const first1 = s === Math.sign(side), lift = Math.max(0, first1 ? beat : -beat); return [.62 - wide * .22 + lift * .3, 1.12 - wide * .5 + lift * .55, .1 + wide * (first1 ? .5 : .44)]; };
+      L = m(L, foot(-1)); Rr = m(Rr, foot(1)); const out = [.62 - wide * .1, .62 + wide * .16, .92 - wide * .12, 0]; A = m(A, out); B = m(B, out);
+      bow -= .1 * k.shuffle; hop += Math.max(0, Math.cos(f * Math.PI * 2)) * .05 * quick1 * k.shuffle; sway -= Math.sign(side) * .05 * k.shuffle;
+    }
+    if (dived) {
+      const right = k.fly.s > 0, m = (a, b) => a.map((v, j) => v + ((b[j] ?? 0) - v) * down);
+      L = m(L, dived[right ? 5 : 4]); Rr = m(Rr, dived[right ? 4 : 5]); A = m(A, dived[right ? 7 : 6]); B = m(B, dived[right ? 6 : 7]);
+      bow += (dived[2] - bow) * down; turn += (dived[3] * -k.fly.s - turn) * down; sway *= 1 - down; hop *= 1 - down; hips = [0, 0, -dived[1] * k.fly.s * down]; watch = joy = gutted = false; nod = .1;
+    }
     if (hits && !p.stag) { const near1 = k.nudge > 0 ? 1 : 0; if (near1) B = [.25, .75, .9, 0]; else A = [.25, .75, .9, 0]; }                                     // an arm out to feel the other player
     if (wFall > .3) { watch = false; hop = 0; }
     let dance = -1;
@@ -3067,7 +3116,7 @@ function build() {
     const HANG = [.3, 0, .1, .35], LOOSE = [.78, 0, .1, .7], BLADE = [.5, 0, .02, .5], FIST = [1.42, 0, .05, 1.25], OPEN = [.1, .13, -.12, .1], FLAT = [.06, .16, -.95, .1], ROUND = [.34, .16, .12, .25];
     let left1 = HANG, right1 = HANG;
     if (v > 1.2) left1 = right1 = k.fast > .5 ? BLADE : LOOSE;
-    if (keep) left1 = right1 = save > .1 || alert || k.bend > .3 ? OPEN : ROUND;
+    if (keep) left1 = right1 = save > .1 || dived || alert || k.bend > .3 || k.shuffle > .5 ? OPEN : ROUND;
     if (hits || k.lunge > .1 || k.trip > .2) left1 = right1 = [.3, .1, -.15, .25];
     if (fell && k.palms) [left1, right1] = k.palms.map(([high, down]) => high < .24 ? [.08, .14, -clamp(down, 0, 1.25), .1] : [.3, .08, 0, .3]);      // flat on the grass when they reach it
     if (keep && p.punch > 0) left1 = right1 = FIST; else if (p.hands || p.throwing > 0) left1 = right1 = ROUND;
@@ -3083,12 +3132,12 @@ function build() {
     const want = figure(k, { L, Rr, A, B, spine: [bow + breath, turn, sway], head: [nod, 0, 0], hips });
 
     // Mix in the recorded running and kicking
-    const wRun = keep ? smooth((v - .8) / 3) * (1 - save) * Math.max(sprint * (Math.abs(side) > 5 || Math.abs(front) > 4 ? 1 : .35), 0) : dance > 0 ? smooth((v - .8) / 2) : Math.max(smooth((v - .1) / .8), pivot * .55);
+    const wRun = keep ? smooth((v - .8) / 3) * (1 - save) * Math.max(sprint * (Math.abs(side) > 5 || Math.abs(front) > 4 ? 1 : .35), 0) * (1 - k.shuffle) * (dived ? 0 : 1) : dance > 0 ? smooth((v - .8) / 2) : Math.max(smooth((v - .1) / .8), pivot * .55);
     k.w = (k.w || 0) + (wRun - (k.w || 0)) * soft(keep ? 14 : 9); k.v = (k.v || 0) + (v - (k.v || 0)) * soft(7);
     const wJog = keep ? 1 : smooth((k.v - 1.5) / 1.3), wFast = keep ? 1 : smooth((k.v - 3.4) / 2);    // walk, jog, run
     const legsQ = turnTo(0, k.legs * k.w, 0), backQ = turnTo(0, -k.legs * k.w * .3, 0);
-    const wKick = smooth((.62 - k.hit) / .24) * (1 - save) * (joy || gutted ? 0 : 1), t = k.run / (Math.PI * 2), tk = .29 + k.hit * 1.15;
-    k.w *= 1; const act = Math.max(k.lunge, clamp(Math.abs(k.nudge) * 6, 0, .45)), arms = dance === 0 ? 1 : 0, quick = soft(wKick > .5 ? 60 : 30);
+    const wKick = smooth((.62 - k.hit) / .24) * (1 - save) * (joy || gutted || dived ? 0 : 1), t = k.run / (Math.PI * 2), tk = .29 + k.hit * 1.15;
+    k.w *= 1; const act = Math.max(k.lunge, clamp(Math.abs(k.nudge) * 6, 0, .45)), arms = dance === 0 ? 1 : 0, quick = soft(dived ? 70 : wKick > .5 ? 60 : k.shuffle > .3 ? 45 : 30);
     PACK.bones.forEach((n, b) => {
       const q = tmpQ.copy(want[b]), upper = /Arm|Hand|Shoulder/.test(n);
       if (k.w > .01 && !(arms && upper)) {
@@ -3123,6 +3172,10 @@ function build() {
       low = 9; bones.slice(0, 22).forEach((b, n) => { const e = b.matrixWorld.elements; low = Math.min(low, e[13] + (n === BONE.Head ? e[5] * .08 : 0) - (THICK[n] || PACK.joints[k.who][n][1])); });
       y += (upTo1(film.y, at) * .8 - low - y) * wFall;
       k.palms = ['Left', 'Right'].map(s => { const h = bones[BONE[s + 'Hand']].matrixWorld.elements, e = bones[BONE[s + 'ForeArm']].matrixWorld.elements; return [h[13] + (k.up || 0), Math.asin(clamp((e[13] - h[13]) / Math.hypot(h[12] - e[12], h[13] - e[13], h[14] - e[14]), -1, 1))]; });
+    }
+    if (k.flew > .02) {                                            // in a dive: off the ground until the landing, then whatever is lowest rests on the grass
+      low = 9; bones.slice(0, 22).forEach((b, n) => { low = Math.min(low, b.matrixWorld.elements[13] - (THICK[n] || PACK.joints[k.who][n][1])); });
+      const q = k.fly ? clamp((k.fly.t - .04) / (k.fly.t1 + .03), 0, 1) : 1; y += (4 * q * (1 - q) * (k.fly ? k.fly.high : 0) / k.S - low - y) * k.flew;
     }
     k.flap.value += dt * (2 + v * 2.6);
     k.up = (k.up || 0) + (y - (k.up || 0)) * soft(40); H.position.y = H.rest.y + k.up;
