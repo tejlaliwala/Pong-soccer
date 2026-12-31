@@ -1,6 +1,6 @@
 # Soccer pong
 
-A 3D soccer game that plays like Pong. Open `index.html` to play. Eleven modes: Hero levels, Classic, Timed, Penalties, Survival, Targets, Power-ups, Tournament, Crazy, 2 players and online against a friend.
+A 3D soccer game that plays like Pong. Open `index.html` to play. Ten modes: Classic, Timed, Penalties, Survival, Targets, Power-ups, Tournament, Crazy, 2 players and Hero levels. All of them except 2 players can also be played online against a friend.
 
 - **Computer:** arrow keys, WASD or the mouse to run around your box, Esc or P to pause
 - **Phone:** drag a finger anywhere to run
@@ -28,7 +28,23 @@ To change the winning score, ball speed or difficulty, edit the settings at the 
 
 Uses [three.js](https://threejs.org) r149 (MIT licence, see `three-LICENSE.txt`).
 
+## Online
+
+Press **Play a friend online**, pick a game, create it and send your friend the link. After each game the player who created it can pick another one. How each game works with a friend:
+
+- **Classic, Power-ups, Crazy:** first to 5 goals
+- **Timed:** the most goals in 2 minutes, and if it is a tie the next goal wins
+- **Penalties:** 5 kicks each. One shoots, the other one is the keeper, then you swap
+- **Survival:** the ball gets faster and faster. Let in 3 goals and you lose
+- **Tournament:** the first to win two games gets the trophy. Each game is first to 3 goals
+- **Targets:** both of you shoot at the same time, each on your own screen. The most points in 60 seconds wins
+- **Hero levels:** both of you get the same 5 levels, each on your own screen, with 3 tries at each one. The most stars wins
+
+The browser of the player who created the game runs the match and sends it to the other one. To make up for the delay, penalties at the friend's goal fly a little slower and the friend's keeper reaches a little further.
+
 Online games connect the two browsers directly with [PeerJS](https://peerjs.com) 1.5.4 (MIT licence, see `peerjs-LICENSE.txt`). Its free public service introduces the players to each other. When a direct link is not possible, moves go through a free public MQTT service instead (EMQX or HiveMQ).
+
+The full match with joysticks (`match`) is switched off: its code is still in `index.html`, but it has no button.
 
 ## Credits
 

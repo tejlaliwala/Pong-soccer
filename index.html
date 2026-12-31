@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Soccer pong</title>
-<meta name="claude:search" content="A 3D soccer game in the browser. Match mode is a full football match seen like on TV: run one player at a time with joysticks, keys or a controller, sprint, pass, cross, shoot with a power bar, tackle, take corners, throw-ins, free kicks and penalties, and watch replays of the goals. Twelve more modes: classic, timed, penalties, survival, targets, power-ups, tournament, crazy, two players, online and 30 hero levels. Teams of 1, 3 or 5, and nine computer levels.">
+<meta name="claude:search" content="A 3D soccer game in the browser that plays like Pong. Run your keeper around the box, pass between teammates, aim and shoot. Modes: classic, timed, penalties, survival, targets, power-ups, tournament, crazy, two players and 30 hero levels, and nearly all of them can be played online against a friend. Teams of 1, 3 or 5, and nine computer levels.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#14213d">
 <meta name="apple-mobile-web-app-title" content="Soccer pong"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
@@ -42,7 +42,8 @@ p{margin:0}
 #modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 #modes button{background:#e6ebf4;padding:8px 2px;font-size:15px}
 #modes button[aria-pressed=true]{background:var(--blue);color:#fff}
-#modes[hidden],#quit[hidden],#sizes[hidden],#levels[hidden]{display:none}
+#games{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}#games button{background:#e6ebf4;padding:8px 2px;font-size:15px}#games button[aria-pressed=true]{background:var(--blue);color:#fff}
+#menu.ended #text{order:-1}#modes[hidden],#games[hidden],#quit[hidden],#sizes[hidden],#levels[hidden]{display:none}
 #quit,#again{background:#e6ebf4}#again[hidden],#aims[hidden],#map[hidden],#high[hidden]{display:none}
 #modes button.new{background:#ffe14d;color:var(--ink)}
 #map:not([hidden])~#go{position:sticky;bottom:-6px;box-shadow:0 0 0 6px #fff}
@@ -60,7 +61,7 @@ p{margin:0}
 #create,#copy{background:var(--red);color:#fff}#join{background:var(--blue);color:#fff}#cancel{background:#e6ebf4}
 #code{font-weight:900;font-size:40px;letter-spacing:.12em;line-height:1.1}
 #note{font-weight:700}#note:empty{display:none}
-@media (max-width:700px) and (max-height:760px){#menu{gap:8px!important;padding:14px 18px!important}#modes button{min-height:40px;padding-block:6px}}
+@media (max-width:700px) and (max-height:760px){#menu{gap:8px!important;padding:14px 18px!important}#modes button,#games button{min-height:40px;padding-block:6px}}
 #sizes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}#sizes button{background:#e6ebf4}#sizes button[aria-pressed=true]{background:var(--ink);color:#fff}
 #levels{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:4px}#levels b{grid-column:1/-1}
 #levels button{background:#e6ebf4;padding:8px 0;font-size:18px}
@@ -89,11 +90,11 @@ p{margin:0}
 #sticks [data-b=shoot]{width:98px;height:98px;right:22px;bottom:26px;font-size:17px;background:#d92332c8}#sticks [data-b=pass]{right:134px;bottom:40px;background:#1f5fd0c8}#sticks [data-b=thru]{right:134px;bottom:136px;background:#0b7d92c8}#sticks [data-b=skill]{right:36px;bottom:136px}
 #sticks button span{pointer-events:none;position:relative}#shootKnob{position:absolute;inset:16px;border-radius:50%;border:2px solid #ffffff70;pointer-events:none}
 body.match #shout{inset:auto 0 auto;top:17%;font-size:clamp(28px,6vw,64px)}body.match #tip{bottom:auto;top:66px;font-size:15px;padding:7px 14px}body.match.play #info{display:none}
-@media (max-width:900px) and (max-height:500px){#board{line-height:36px}header{padding:8px 12px}nav button{min-height:36px;padding:4px 14px}.who{width:88px;padding-inline:7px;font-size:13px}#radar{width:112px}#hud{gap:8px;bottom:6px}body.match #tip{top:52px;font-size:13px}#menu{width:min(680px,100% - 24px);padding:12px 16px;gap:8px;max-height:calc(100% - 24px)}h1{font-size:26px}body.start #text{font-size:14px}body:not(.start) #menu{width:min(440px,100% - 24px)}body.match #card.big{top:30%;font-size:14px;padding:6px 16px}#modes button{min-height:36px;padding:4px 2px}}
-#modes{grid-template-columns:repeat(6,minmax(0,1fr))!important}#modes button{grid-column:span 2}#modes button.all{grid-column:span 3}#modes button.all[data-m=match]{grid-column:1/-1}#sticks.quiet>*{display:none}
+@media (max-width:900px) and (max-height:500px){#board{line-height:36px}header{padding:8px 12px}nav button{min-height:36px;padding:4px 14px}.who{width:88px;padding-inline:7px;font-size:13px}#radar{width:112px}#hud{gap:8px;bottom:6px}body.match #tip{top:52px;font-size:13px}#menu{width:min(680px,100% - 24px);padding:12px 16px;gap:8px;max-height:calc(100% - 24px)}h1{font-size:26px}body.start #text{font-size:14px}body:not(.start) #menu{width:min(440px,100% - 24px)}body.match #card.big{top:30%;font-size:14px;padding:6px 16px}#modes button,#games button{min-height:36px;padding:4px 2px}}
+#modes{grid-template-columns:repeat(6,minmax(0,1fr))!important}#modes button{grid-column:span 2}#modes button.all{grid-column:span 3}#sticks.quiet>*{display:none}
 @media (min-width:560px) and (max-height:800px){
 body.start #menu{--row:clamp(34px,(100vh - 94px)/6,44px);width:min(700px,100% - 24px);grid-template-columns:1fr 1fr;grid-template-rows:minmax(var(--row),auto) repeat(5,var(--row));gap:8px 14px;padding-block:12px;align-content:start}
-body.start #modes{grid-area:2/1/span 5/1;grid-auto-rows:var(--row);gap:8px 6px}
+body.start #modes{grid-area:2/1/span 5/1;grid-auto-rows:1fr;gap:8px 6px}body.start #modes button{height:auto!important}body.start #games{grid-area:2/1/span 5/1;grid-auto-rows:1fr;gap:8px 6px}body.start #games button{height:auto!important}
 body.start #text{grid-area:1/2;align-self:center;font-size:14px;line-height:1.3}body.start #teams[hidden]~#text,body.start #text:has(~#teams[hidden]){grid-row:1/span 2}
 body.start #teams{grid-area:2/2}body.start #sizes{grid-area:3/2}body.start #levels{grid-area:4/2/span 2/2;grid-template-rows:var(--row) var(--row);gap:8px 4px;align-items:stretch}body.start #levels b{align-self:center}body.start #go{grid-area:6/2}
 body.start #lobby{grid-area:4/2/span 3/2;gap:8px;align-content:start}body.start #lobbyStart{gap:8px;grid-template-rows:var(--row) var(--row)}body.start #lobby input{min-height:0;height:var(--row)}
@@ -131,7 +132,8 @@ body.start #menu button:not(#home,#gear,#moon){min-height:0;height:var(--row);pa
   <button id="moon" aria-label="Day or night"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="m" d="M20 14.6A8.4 8.4 0 1 1 9.4 4 6.8 6.8 0 0 0 20 14.6z"/><path class="s" d="M12 7.6a4.4 4.4 0 1 0 0 8.8 4.4 4.4 0 0 0 0-8.8zM12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button><button id="gear" aria-label="Settings"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
   <h1 id="title">Soccer pong</h1>
   <div id="settings" hidden><h2>Camera</h2><div id="angles" role="group" aria-label="Camera"></div><p id="angleText"></p><h2>Time of day</h2><div id="hours" role="group" aria-label="Time of day"><button data-h="day">Day</button><button data-h="night">Night</button></div><h2>Sound</h2><button id="sound2"></button><button id="done">Done</button></div>
-  <div id="modes" role="group" aria-label="Game mode"><button data-m="match" class="all new">Match</button><button data-m="classic">Classic</button><button data-m="timed">Timed</button><button data-m="pens">Penalties</button><button data-m="survival">Survival</button><button data-m="targets">Targets</button><button data-m="power">Power-ups</button><button data-m="cup">Tournament</button><button data-m="crazy">Crazy</button><button data-m="duel">2 players</button><button data-m="hero" class="all new">Hero levels</button><button data-m="online" class="all">Play a friend online</button></div>
+  <div id="modes" role="group" aria-label="Game mode"><button data-m="classic">Classic</button><button data-m="timed">Timed</button><button data-m="pens">Penalties</button><button data-m="survival">Survival</button><button data-m="targets">Targets</button><button data-m="power">Power-ups</button><button data-m="cup">Tournament</button><button data-m="crazy">Crazy</button><button data-m="duel">2 players</button><button data-m="hero" class="all new">Hero levels</button><button data-m="online" class="all">Play a friend online</button></div>
+  <div id="games" role="group" aria-label="Game to play online" hidden><button data-g="classic">Classic</button><button data-g="timed">Timed</button><button data-g="pens">Penalties</button><button data-g="survival">Survival</button><button data-g="targets">Targets</button><button data-g="power">Power-ups</button><button data-g="cup">Tournament</button><button data-g="crazy">Crazy</button><button data-g="hero">Hero levels</button></div>
   <p id="text">Move your keeper with the arrow keys, mouse or a finger. When a teammate has the ball, shoot or pass it on. First to 5 goals wins.</p>
   <div id="facts" hidden></div>
   <div id="teams" hidden><button id="mine"></button>v<button id="theirs"></button></div>
@@ -163,6 +165,9 @@ const MATCH_TIME = 120;          // Timed match, in seconds
 const KICKS = 5;                 // Penalties: kicks each, before sudden death
 const LIVES = 3, FASTER = .008;  // Survival: goals you can let in, and how much the ball speeds up each second
 const TARGET_TIME = 60;          // Target practice, in seconds
+const RACE_TIME = 180, RACE_TRIES = 3; // Hero online: seconds for all five levels, and tries at each one
+const PEN_SPEED = 22;            // Penalties online: how hard both of you shoot
+const LATE_REACH = 3;            // how much further a friend's keeper reaches, in metres for each second of delay
 const RUN = 11;                  // how fast you run with the keys
 const DASH = 17;                 // the fastest you can run with a mouse or finger
 const PASS = 17;                 // touches softer than this go to a teammate, harder ones are shots
@@ -253,7 +258,7 @@ function newShape(side) {
 }
 let holder = null, owner = 0; // who has the ball at their feet, and which side touched it last
 let us = 0, them = 0, level = 3, state = 'menu'; // menu, playing, paused, over
-let mode = 'match';           // match, classic, timed, pens, survival, targets, power, cup, crazy, duel
+let mode = 'classic';         // classic, timed, pens, survival, targets, power, cup, crazy, duel, hero, online. 'match' is the full match with joysticks: it is still in here, but has no button
 // Tournament
 const CUP = [
   { stage: 'Quarter-final', team: 'Yellow Hornets', level: 3, shirt: '#f2b90f', shorts: '#1b1b22' },
@@ -261,9 +266,13 @@ const CUP = [
   { stage: 'Final', team: 'Black Panthers', level: 7, shirt: '#22242c', shorts: '#22242c' }
 ];
 let round = 0;
-const pvp = () => mode === 'duel' || mode === 'online'; // two people
-const champion = () => mode === 'cup' && state === 'over' && round === CUP.length - 1 && us > them;
-const skill = () => LEVELS[mode === 'cup' ? CUP[round].level : pvp() ? 5 : level];
+// Online: mode is 'online' while you wait for your friend. Once you two are linked, it is the game you play, like 'timed'.
+const linked = () => net !== null && net.open;
+const withFriend = () => mode === 'online' || linked();
+const racing = () => linked() && (mode === 'targets' || mode === 'hero'); // both play at the same time, each on their own screen, and only the points travel
+const pvp = () => mode === 'duel' || withFriend(); // two people
+const champion = () => mode === 'cup' && state === 'over' && (linked() ? net.wins[0] > 1 : round === CUP.length - 1 && us > them);
+const skill = () => LEVELS[pvp() ? 5 : mode === 'cup' ? CUP[round].level : level];
 // Crazy: a new silly rule after every goal
 const RULES = { moon: 'Moon gravity', giant: 'Giant ball', two: 'Two balls', tiny: 'Tiny keepers' };
 let rule = '';
@@ -522,7 +531,7 @@ function moveMe(dt) { moveHuman(me, keys, dt); }
 
 function moveCpu(dt) {
   if (mode === 'duel') return moveHuman(cpu, keys2, dt);
-  if (mode === 'online') return moveFriend(dt);
+  if (linked()) return moveFriend(dt);
   if (frozen(-1)) { cpu.vx = cpu.vz = 0; return; }
   const danger = b => b.z - (b.vz < 0 ? 4 : 0);        // with two balls, watch the more dangerous one
   if (spare && danger(spare.ball) < danger(ball)) swap();
@@ -549,7 +558,7 @@ function moveCpu(dt) {
 function touch(p) {
   if (p.mate && (owner === p.side || p.rest > 0)) return;  // teammates never block their own side
   if (p.mate && safe()) return;
-  const size = sizeOf(p), arms = p.mate && locked() ? 0 : p.arms * size; // a locked pass is harder to cut out
+  const size = sizeOf(p), arms = p.mate && locked() ? 0 : p.arms * size + (p === cpu && linked() && !drill() ? Math.min(.8, net.late * LATE_REACH) : 0); // a locked pass is harder to cut out. A friend's keeper gets here late, so it reaches further
   const px = p.x + clamp(ball.x - p.x, -arms, arms);
   let nx = ball.x - px, nz = ball.z - p.z, d = Math.hypot(nx, nz);
   if (d >= BODY + R || ball.y - R > TALL * size) return;
@@ -666,7 +675,9 @@ const LINK = {};                 // PeerJS settings: empty means its free public
 // The last one uses the same port as normal websites (443), because school and work networks often block the others
 const RELAYS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://mqtt.eclipseprojects.io/mqtt'];
 let net = null;                  // { peer, conn, role: 'host' or 'guest', code, heard, ... } while online
-const guest = () => net !== null && net.role === 'guest' && net.open;
+const guest = () => linked() && net.role === 'guest';
+const follows = () => guest() && !racing(); // this browser only shows what the other one works out
+const inBlue = () => guest() && mode !== 'hero';
 const heardLately = () => !net.open || performance.now() - net.heard < 2000;
 const flip = [4, 5, 6, 7, 0, 1, 2, 3]; // which player is which, seen from the other end
 const num = (v, lim = 100) => Number.isFinite(v) ? clamp(v, -lim, lim) : 0; // never trust numbers from outside
@@ -682,14 +693,14 @@ const glide = (o, n, dt) => {
 const flipAll = [1, 0, ...flip.map(i => i + 2)];
 function passNow(to = passPick()) {
   if (drill() || !holder || !to || to === holder || to.side !== holder.side) return;
-  if (guest()) { net.passes++; net.passTo = all.indexOf(to); } else pass(holder, to);
+  if (follows()) { net.passes++; net.passTo = all.indexOf(to); } else pass(holder, to);
 }
-function shootNow() { if (guest()) net.shots++; else if (holder) holder.hold = 0; }
+function shootNow() { if (follows()) net.shots++; else if (holder) holder.hold = 0; }
 
 // On the host: the friend's keeper goes where their browser says it is
 function moveFriend(dt) {
   const f = net && net.friend; if (!f) return run(cpu, 0, 0, 75, dt);
-  if (sideSize > 1 || holder !== cpu) glide(cpu, f, dt);
+  if (frozen(-1)) cpu.vx = cpu.vz = 0; else if (sideSize > 1 || spare || holder !== cpu) glide(cpu, f, dt);
   cpu.x = clamp(cpu.x, -zone.x, zone.x); cpu.z = -clamp(-cpu.z, zone.front, zone.back);
   if (aiming() === -1) { setAim(f.aim); back = f.back; if (f.passes !== net.passed) passNow(all[flipAll[f.passTo]]); else if (f.shots !== net.used) holder.hold = 0; }
   net.used = f.shots; net.passed = f.passes;
@@ -698,7 +709,8 @@ function moveFriend(dt) {
 // Playing back what really happened looks smooth. Guessing ahead would run players past their turns and the ball through walls.
 // The delay grows when updates arrive unevenly, like on mobile data, and shrinks again when they are steady.
 function guestStep(dt) {
-  moveHuman(me, keys, dt);
+  moveHuman(me, keys, dt); if (mode === 'pens') me.z = clamp(me.z, L - 1.2, BOX.back);
+  flight = holder ? 0 : flight + dt;
   const f = net.film; if (!f || !f.shots.length) return;
   const goal = performance.now() - f.offset - f.delay, gap = goal - f.at;
   f.at = Math.abs(gap) > 400 ? goal : f.at + dt * 1000 * (1 + clamp(gap / 150, -.12, .25));   // catch up gently, never in a jump
@@ -709,18 +721,28 @@ function guestStep(dt) {
     for (const k of ['x', 'z']) { const v = 'v' + k; o[k] += (p[k] + (q[k] - p[k]) * w + p[v] * late - o[k]) * soft; o[v] = p[v] + (q[v] - p[v]) * w; }
     return w;
   };
-  if (sideSize === 1 && holder === me) put(me, a.g.you, b.g.you, 1 - Math.exp(-dt * 14));     // the host runs with the ball for you
+  if (sideSize === 1 && holder === me && !spare || frozen(1)) put(me, a.g.you, b.g.you, 1 - Math.exp(-dt * 14));     // the host runs with the ball for you, and knows where you were frozen
   put(cpu, a.g.men[0], b.g.men[0]); mates.forEach((m, i) => put(m, a.g.men[i + 1], b.g.men[i + 1]));
-  const w = put(first, a.g.ball, b.g.ball); first.y = a.g.ball.y + (b.g.ball.y - a.g.ball.y) * w; first.vy = a.g.ball.vy;
+  for (const [o, p, q] of [[first, a.g.ball, b.g.ball], [second, a.g.ball2, b.g.ball2]]) if (p && q) { const w = put(o, p, q); o.y = p.y + (q.y - p.y) * w; o.vy = p.vy; }
   if (holder) holder.held += dt;
 }
-const pack = o => [o.x, o.z, o.vx, o.vz].map(v => Math.round(v * 100) / 100);
+const round2 = v => Math.round(v * 100) / 100, pack = o => [o.x, o.z, o.vx, o.vz].map(round2), packBall = b => [...pack(b), round2(b.y), round2(b.vy)];
+// What only some games have, for the friend's screen
+function extras() {
+  return { timed: () => ({ clock: round2(clock) }), survival: () => ({ lasted: round2(elapsed) }), cup: () => ({ wins: net.wins }),
+    crazy: () => ({ rule }), pens: () => ({ kicks: [kicks.us, kicks.them], shot: shotSide }),
+    power: () => ({ fx: fx.map(e => [e.kind, e.side, round2(e.left)]), box: pickup && [pickup.kind, pickup.x, pickup.z] }) }[mode]?.();
+}
 function sendNet(now) {
-  if (!net || !net.open || now - net.sent < (net.relayed ? 60 : 30)) return;
+  if (!net || !net.open || now - net.sent < (net.relayed || racing() ? 60 : 30)) return;
   net.sent = now; net.seq++;
-  const m = net.role === 'guest' ? { n: net.seq, me: pack(me), aim: aimX, shots: net.shots, passes: net.passes, passTo: net.passTo, back, again: net.again }
-    : { n: net.seq, t: Math.round(performance.now()), men: [me, ...mates].map(pack), ball: [...pack(first), ball.y, ball.vy], kick: [me, cpu, ...mates].map(p => p.kick), hold: all.indexOf(holder), to: all.indexOf(ball.to), back, shapes: [shapes.indexOf(shape[1]), shapes.indexOf(shape[-1])], size: sideSize, you: pack(cpu),
-        aim: aimX, party, inNet, owner, us, them, over: state === 'over', shout: $('shout').textContent, noises: net.noises };
+  // With two balls, everything about each of them: the one being worked on, and the spare one
+  const mine = { ball, holder, owner, inNet }, [one, two] = !spare ? [mine] : ball === first ? [mine, spare] : [spare, mine];
+  const m = racing() ? { n: net.seq, game: mode, match: net.match, levels: net.levels, points: us, at: H.at + 1, done: net.done, again: net.again }
+    : net.role === 'guest' ? { n: net.seq, me: pack(me), aim: aimX, shots: net.shots, passes: net.passes, passTo: net.passTo, back, again: net.again, seen: net.film ? Math.round(net.film.at) : 0 }
+    : { n: net.seq, t: Math.round(performance.now()), game: mode, match: net.match, men: [me, ...mates].map(pack), ball: packBall(first), kick: [me, cpu, ...mates].map(p => round2(p.kick)), hold: all.indexOf(one.holder), to: all.indexOf(first.to), back, shapes: [shapes.indexOf(shape[1]), shapes.indexOf(shape[-1])], size: sideSize, you: pack(cpu),
+        aim: aimX, party, inNet: one.inNet, owner: one.owner, us, them, over: state === 'over', shout: $('shout').textContent, noises: net.noises,
+        ...(two && { ball2: packBall(second), hold2: all.indexOf(two.holder) }), ...extras() };
   try { net.conn.send(m); } catch {}
 }
 function hearNet(m) {
@@ -729,13 +751,16 @@ function hearNet(m) {
   net.last = m.n; net.heard = performance.now();
   const body = (a, s) => { a = Array.isArray(a) ? a : []; return { x: s * num(a[0]), z: s * num(a[1]), vx: s * num(a[2]), vz: s * num(a[3]) }; };
   if (net.role === 'host') {
-    net.friend = { ...body(m.me, -1), aim: -num(m.aim), shots: num(m.shots, 1e9), passes: num(m.passes, 1e9), passTo: Number.isInteger(m.passTo) ? clamp(m.passTo, 0, 9) : 0, back: m.back === true };
-    if (num(m.again, 1e9) > net.again) { net.again = num(m.again, 1e9); if (state === 'over') { newGame(); state = 'playing'; show(); } }
+    if (racing()) hearRace(m);
+    net.friend = !m.me ? null : { ...body(m.me, -1), aim: -num(m.aim), shots: num(m.shots, 1e9), passes: num(m.passes, 1e9), passTo: Number.isInteger(m.passTo) ? clamp(m.passTo, 0, 9) : 0, back: m.back === true };
+    if (m.seen > 0) net.late += (clamp((performance.now() - num(m.seen, 1e12)) / 1000, 0, .4) - net.late) * .1; // how old the picture is that your friend reacts to
+    if (num(m.again, 1e9) > net.again) { net.again = num(m.again, 1e9); if (state === 'over') startOnline(); }
     return;
   }
+  if (m.game === 'targets' || m.game === 'hero') { net.film = null; joinGame(m); return hearRace(m); }
   // Keep the update for playback. offset: how far the host's clock is behind, seen from the quickest update lately. wobble: how uneven the rest are
-  const now = performance.now(), t = num(m.t, 1e12), spots = Array.isArray(m.men) ? m.men : [], b = Array.isArray(m.ball) ? m.ball : [];
-  const g = { men: [body(spots[0], -1), ...flip.map(i => body(spots[i + 1], -1))], you: body(m.you, -1), ball: { ...body(b, -1), y: num(b[4]), vy: num(b[5]) } };
+  const now = performance.now(), t = num(m.t, 1e12), spots = Array.isArray(m.men) ? m.men : [], ballOf = b => ({ ...body(b, -1), y: num(b?.[4]), vy: num(b?.[5]) });
+  const g = { men: [body(spots[0], -1), ...flip.map(i => body(spots[i + 1], -1))], you: body(m.you, -1), ball: ballOf(m.ball), ball2: m.ball2 ? ballOf(m.ball2) : null };
   const f = net.film = net.film || { shots: [], offset: now - t, delay: 90, at: 0, gap: 40, trips: [] };
   if (f.shots.length) f.gap += (clamp(t - f.shots[f.shots.length - 1].t, 10, 120) - f.gap) * .1;
   f.trips.push(now - t); if (f.trips.length > 90) f.trips.shift();
@@ -746,22 +771,49 @@ function hearNet(m) {
   f.shots.push({ t, m, g }); if (f.shots.length > 40) f.shots.shift();
   if (f.shots.length === 1) { f.at = Math.max(f.at, t - 1); heed(m); }
 }
+// The host starts every game and picks which one it is
+function startOnline() { mode = versus; newGame(); state = 'playing'; leaving = false; keys = {}; show(); }
+function joinGame(m) {
+  const n = num(m.match, 1e9); if (n === net.match || !Object.keys(ONLINE).includes(m.game)) return;
+  const good = Array.isArray(m.levels) && m.levels.length === 5 && m.levels.every(q => Number.isInteger(q) && q >= 0 && q < HERO.length);
+  net.match = n; mode = m.game; net.levels = good ? m.levels : [0, 6, 12, 18, 24];
+  newGame(); if (!racing()) { timer = 0; after = null; say(''); }
+  state = 'playing'; leaving = false; keys = {}; show();
+}
+// A race: your friend's points, and whether they are done
+function hearRace(m) {
+  if (m.match !== net.match) return;
+  net.foe = { at: clamp(Math.floor(num(m.at)), 1, 5), done: m.done === true };
+  const n = clamp(Math.floor(num(m.points, 1e5)), 0, 1e5); if (n !== them) { them = n; showScore(); }
+}
 // The rest of an update, once playback reaches it: who has the ball, the score, sounds
 function heed(m) {
+  joinGame(m);
   const kick = Array.isArray(m.kick) ? m.kick : [];
   if (m.size !== sideSize && [1, 3, 5].includes(m.size)) { setTeams(m.size); lineUp(); }   // the host picks the team size
   [cpu, me, ...flip.map(i => mates[i])].forEach((p, i) => { if (num(kick[i]) > p.kick + .3) p.kick = num(kick[i], 1); });
-  const h = Number.isInteger(m.hold) && m.hold >= 0 && m.hold < 10 ? all[flipAll[m.hold]] : null;
-  ball.to = Number.isInteger(m.to) && m.to >= 0 && m.to < 10 ? all[flipAll[m.to]] : null;
+  const who = n => Number.isInteger(n) && n >= 0 && n < 10 ? all[flipAll[n]] : null, h = who(m.hold), list = v => Array.isArray(v) ? v.slice(0, 60) : [];
+  spare = m.ball2 ? { ball: second, holder: who(m.hold2), owner: 0, inNet: 0, idle: 0 } : null;
+  clock = Math.max(0, num(m.clock, 999)); elapsed = Math.max(0, num(m.lasted, 1e4));
+  if (mode === 'crazy') { rule = Object.keys(RULES).includes(m.rule) ? m.rule : ''; R = rule === 'giant' ? .85 : BALL; }
+  const powers = Object.keys(POWERS);
+  fx = list(m.fx).filter(e => Array.isArray(e) && powers.includes(e[0])).map(e => ({ kind: e[0], side: -Math.sign(num(e[1])), left: num(e[2]) }));
+  pickup = Array.isArray(m.box) && powers.includes(m.box[0]) ? { kind: m.box[0], x: -num(m.box[1]), z: -num(m.box[2]) } : null;
+  if (mode === 'cup') { net.wins = [1, 0].map(i => clamp(Math.floor(num(list(m.wins)[i])), 0, 2)); if (!m.over) round = Math.min(2, net.wins[0] + net.wins[1]); }
+  if (mode === 'pens') {
+    kicks = { us: list(list(m.kicks)[1]).map(Boolean), them: list(list(m.kicks)[0]).map(Boolean) };
+    const turn = m.shot === -1 ? 1 : -1; if (turn !== shotSide) { shotSide = turn; me.x = 0; me.aim = null; setAim(0); }
+  }
+  ball.to = who(m.to);
   if (h !== holder) { holder = h; if (h) { h.held = 0; h.aim = hover = null; back = false; setAim(0); } }
   if (h && h.side < 0) { setAim(-num(m.aim)); back = m.back === true; }
   party = -Math.sign(num(m.party)); inNet = -Math.sign(num(m.inNet)); owner = -Math.sign(num(m.owner));
   if (Array.isArray(m.shapes)) { shape[1] = shapes[m.shapes[1]] || shapes[0]; shape[-1] = shapes[m.shapes[0]] || shapes[0]; }
-  const text = String(m.shout || '').slice(0, 12); if ($('shout').textContent !== text) say(text);
+  const text = String(m.shout || '').slice(0, 20); if ($('shout').textContent !== text) say(text);
   if (us !== num(m.them) || them !== num(m.us)) { us = num(m.them); them = num(m.us); showScore(); cheer = 1.8; }
   for (const q of Array.isArray(m.noises) ? m.noises : []) if (Array.isArray(q) && q[0] > net.noise) {
     net.noise = q[0];
-    if (q[1] === 'thump') thump(clamp(num(q[2], 900), 40, 900), clamp(num(q[3]), .02, .8)); else if (q[1] === 'whistle') whistle(); else if (q[1] === 'roar') roar();
+    if (q[1] === 'thump') thump(clamp(num(q[2], 900), 40, 900), clamp(num(q[3]), .02, .8)); else if (q[1] === 'whistle') whistle(); else if (q[1] === 'roar') roar(); else if (q[1] === 'chime') chime();
   }
   const now = m.over ? 'over' : 'playing';
   if (state !== now) { state = now; show(); }
@@ -787,7 +839,7 @@ function endNet(text = '') {
     if (old.open && old.relayed) old.conn.close();
     old.relays.forEach(r => r.close()); if (old.peer) old.peer.destroy();
   }
-  if (mode === 'online') { menu(); note(text); }
+  if (mode === 'online' || old && old.open) { mode = 'online'; menu(); note(text); }
 }
 // A tiny client for MQTT, the language of the message services: join one channel, send to another
 function relay(url, listen, hear, ready) {
@@ -825,8 +877,9 @@ function relay(url, listen, hear, ready) {
 }
 async function goOnline(role, code) {
   endNet(); wakeSound();
-  const mine = net = { role, code, open: false, conn: null, peer: null, relays: [], relayed: false, heard: 0, sent: 0, seq: 0, last: 0, shots: 0, used: 0, passes: 0, passed: 0, passTo: 0, again: 0, noises: [], noise: 0, friend: null, film: null };
-  const live = () => net === mine, host = role === 'host', name = 'soccer-pong-5-' + code, id = newCode() + newCode();
+  const mine = net = { role, code, open: false, conn: null, peer: null, relays: [], relayed: false, heard: 0, sent: 0, seq: 0, last: 0, shots: 0, used: 0, passes: 0, passed: 0, passTo: 0, again: 0, noises: [], noise: 0, friend: null, film: null,
+    match: 0, game: '', wins: [0, 0], levels: [], done: false, foe: { at: 1, done: false }, late: 0 }; // match: counts the games you play in a row
+  const live = () => net === mine, host = role === 'host', name = 'soccer-pong-6-' + code, id = newCode() + newCode();
   note(host ? 'Setting up your game...' : 'Joining ' + code + '...'); show();
   const keepOnly = mine.keepOnly = via => { mine.relays.forEach(r => { if (r !== via) r.close(); }); mine.relays = via ? [via] : []; };
   const begin = conn => {                          // the two players are linked
@@ -834,8 +887,9 @@ async function goOnline(role, code) {
     const old = mine.conn; mine.conn = conn; mine.relayed = !!conn.relayed; mine.open = true; mine.heard = performance.now(); mine.last = 0;
     if (old && old !== conn) old.close();
     if (conn.via) keepOnly(conn.via);              // a direct link keeps the backup ready until the friend is really heard
-    note(''); $('friendCode').value = ''; newGame(); state = 'playing'; keys = {}; show();
-    if (!host) { timer = 0; after = null; say(''); }
+    note(''); $('friendCode').value = ''; invited = false;
+    if (host) return startOnline();
+    mode = 'classic'; newGame(); state = 'playing'; keys = {}; show(); timer = 0; after = null; say('');   // until the first word from the host says which game it is
   };
   const canStart = () => live() && (!mine.open || mine.last === 0); // also when a first link opened but never carried anything
   const waiting = () => { if (live() && !mine.open && !mine.ready) { mine.ready = true; $('code').textContent = code; note('Waiting for your friend. Keep this page open.'); show(); } };
@@ -882,7 +936,7 @@ async function goOnline(role, code) {
     conn.on('close', () => {
       if (!live() || mine.conn !== conn) return;
       if (!host || mine.last) return endNet('Your friend left the game.');
-      mine.open = false; mine.conn = null; menu();  // the link closed before a single word: the friend is trying the backup way, so keep waiting
+      mine.open = false; mine.conn = null; mode = 'online'; menu();  // the link closed before a single word: the friend is trying the backup way, so keep waiting
       $('code').textContent = code; note('Waiting for your friend. Keep this page open.'); show();
     });
     conn.on('open', () => { if (canStart()) begin(conn); else conn.close(); });
@@ -895,15 +949,21 @@ function newCode() {
   return [...crypto.getRandomValues(new Uint8Array(5))].map(n => letters[n % 32]).join('');
 }
 let leaving = false;             // online, the match keeps going while you decide whether to leave
+let versus = 'classic', invited = false; // the game you picked to play online, and whether you came here through a friend's link
 
 function finish() {
+  if (racing() && !(net.done && net.foe.done)) {         // done, but your friend may still be busy
+    net.done = true; holder = after = null; timer = inNet = party = 0; H.phase = 'done'; H.plan = null; say(''); whistle(); return showScore();
+  }
   const key = bestKey();
-  if ((mode === 'survival' || mode === 'targets') && us > (best[key] || 0)) {
+  if (!linked() && (mode === 'survival' || mode === 'targets') && us > (best[key] || 0)) {
     best[key] = us; record = true;
     try { localStorage.setItem('soccer-best', JSON.stringify(best)); } catch {}
   }
-  state = 'over'; party = mode === 'targets' || us > them ? 1 : -1;
-  if (champion()) { best.cups = (best.cups || 0) + 1; try { localStorage.setItem('soccer-best', JSON.stringify(best)); } catch {} cheer = 6; roar(); }
+  if (linked() && mode === 'cup') net.wins[us > them ? 0 : 1]++;
+  state = 'over'; party = racing() ? Math.sign(us - them) : mode === 'targets' || us > them ? 1 : -1;
+  if (champion() && !linked()) { best.cups = (best.cups || 0) + 1; try { localStorage.setItem('soccer-best', JSON.stringify(best)); } catch {} }
+  if (champion() || linked() && mode === 'cup' && net.wins[1] > 1) { cheer = 6; roar(); }
   say(''); holder = spare = null; timer = 0; fx = []; pickup = null; whistle(); show();
 }
 let record = false;
@@ -922,7 +982,7 @@ function powerUps(dt) {
     const p = POWERS[pickup.kind];
     fx = fx.filter(e => e.kind !== pickup.kind || e.side !== owner);
     fx.push({ kind: pickup.kind, side: owner, left: p.time });
-    say(p.shout); noteLeft = 1.1; tone('triangle', 520, 1040, .3, .3);
+    say(p.shout); noteLeft = 1.1; chime();
     pickup = null; pickupIn = 4 + Math.random() * 3;
   }
 }
@@ -931,7 +991,7 @@ function goal(mine) {
   if (mine) us++; else them++;
   inNet = mine ? -1 : 1; party = -inNet;
   cheer = 1.8; roar(); say('GOAL!'); showScore();
-  const done = mode === 'timed' ? clock <= 0 && us !== them : mode === 'survival' ? them >= LIVES : us >= goalsToWin() || them >= goalsToWin();
+  const done = mode === 'timed' ? clock <= 0 && us !== them : mode === 'survival' ? them >= LIVES || linked() && us >= LIVES : us >= goalsToWin() || them >= goalsToWin();
   after = () => {
     if (done) return finish();
     say('');
@@ -952,7 +1012,7 @@ function nextKick() {
     shotSide = kicks.us.length <= kicks.them.length ? 1 : -1;
     holder = mates[(shotSide > 0 ? 0 : 4) + 2 + kicks.us.length % 2];
     holder.x = -.4; holder.z = shotSide * (10 - L);  // the spot is 10 metres out
-    holder.hold = shotSide > 0 ? 6 : 1.1 + Math.random() * 1.2;
+    holder.hold = shotSide > 0 || linked() ? 6 : 1.1 + Math.random() * 1.2;
     Object.assign(me, { x: 0, z: L - .9, vx: 0, vz: 0 }); Object.assign(cpu, { x: 0, z: .9 - L, vx: 0, vz: 0, dive: 0 });
     me.aim = null; whistle();
   } else {
@@ -968,7 +1028,9 @@ function drillShot(p) {
   flight = 0;
   let to = aimX, v = 24;
   if (mode === 'targets') { v = MATE_SHOT; ball.vy = 1.5; }
-  else if (p.side > 0) {                            // blue guesses a side and dives
+  else if (linked()) {                              // two people. Your friend sees a kick a moment late, so give them that moment back
+    const far = Math.abs(p.side * L + ball.z); v = p.side > 0 ? far / (far / PEN_SPEED + net.late + .022) : PEN_SPEED;
+  } else if (p.side > 0) {                          // blue guesses a side and dives
     const right = Math.random() < skill().guess;
     cpu.dive = right ? aimX : (Math.abs(aimX) < .9 ? Math.sign(Math.random() - .5) : -Math.sign(aimX)) * 2.9;
   } else {
@@ -980,7 +1042,7 @@ function drillShot(p) {
 }
 function kickDone(text, scored) {
   say(text); timer = mode === 'pens' ? 1.5 : .75;
-  if (scored || shotSide < 0) { cheer = 1.3; roar(); }
+  if (scored || shotSide < 0 || linked()) { cheer = 1.3; roar(); }
   party = mode === 'targets' ? (scored ? 1 : 0) : scored ? shotSide : -shotSide;
   if (mode === 'targets') { after = nextKick; return; }
   (shotSide > 0 ? kicks.us : kicks.them).push(scored);
@@ -995,7 +1057,7 @@ function drillStep(dt) {
   if (mode === 'pens') {
     me.z = clamp(me.z, L - 1.2, BOX.back);                 // stay on your line
     const d = holder || shotSide < 0 ? 0 : clamp((cpu.dive - cpu.x) * 14, -8, 8);
-    run(cpu, d, 0, 90, dt);
+    if (linked()) { moveFriend(dt); cpu.z = clamp(cpu.z, -BOX.back, 1.2 - L); } else run(cpu, d, 0, 90, dt);
   } else {
     clock = Math.max(0, clock - dt);
     for (const b of boards) {
@@ -1027,8 +1089,9 @@ function drillStep(dt) {
 }
 
 function step(dt) {
-  if (net && !heardLately()) return;                // wait while the friend's connection is stuck
-  if (guest()) return guestStep(dt);
+  if (racing()) { if (net.done) { if (net.foe.done) finish(); return; } }
+  else if (net && !heardLately()) return;           // wait while the friend's connection is stuck
+  else if (guest()) return guestStep(dt);
   if (mode === 'hero') return heroStep(dt);
   if (isMatch()) return matchStep(dt);
   if (drill()) return drillStep(dt);
@@ -1721,7 +1784,6 @@ const ABOUT = {
   cup: 'Beat three teams to win the trophy. Each one is harder than the last. First to ' + CUP_GOALS + ' goals wins each match.',
   crazy: 'A new silly rule after every goal: ' + Object.values(RULES).join(', ').toLowerCase() + '. First to ' + GOALS_TO_WIN + ' goals wins.',
   duel: 'Red: WASD or mouse, Space or click to shoot, E to pass, Q to pass back. Blue: arrow keys, Enter to shoot, right Shift to pass, up then Shift to pass back. On a phone, blue plays on the top half of the screen.',
-  online: 'Play a friend on another phone or computer. Pick the team size, create a game and send them the link. Or type in their code.',
   hero: '30 short attacks to solve. Draw your passes and shots, win up to 3 stars and unlock the next level.',
   match: matchMedia('(pointer: coarse)').matches ? 'A full match with two joysticks. Turn your phone sideways for the TV view.' : 'A full match. Arrows or WASD to run, Shift to sprint, E to pass, Space to shoot. Or plug in a controller.',
   classic: 'Move your keeper with the arrow keys, mouse or a finger. When a teammate has the ball, shoot or pass it on. First to ' + GOALS_TO_WIN + ' goals wins.',
@@ -1730,35 +1792,55 @@ const ABOUT = {
   survival: 'The ball gets faster and faster. Score all you can before you let in ' + LIVES + ' goals.',
   targets: 'Hit the sliding boards for points. Small ones are worth more. You have ' + TARGET_TIME + ' seconds.'
 };
+// The games you can play online, and how each one works with a friend
+const ONLINE = {
+  classic: 'First to ' + GOALS_TO_WIN + ' goals wins.',
+  timed: 'The most goals in ' + MATCH_TIME / 60 + ' minutes wins. If it is a tie, the next goal wins.',
+  pens: KICKS + ' kicks each. One of you shoots, the other one is the keeper. Then you swap.',
+  survival: 'The ball gets faster and faster. Let in ' + LIVES + ' goals and you lose.',
+  targets: 'You both shoot at the same time, each on your own screen. The most points in ' + TARGET_TIME + ' seconds wins.',
+  power: 'Knock the ball into a floating box to win its power. First to ' + GOALS_TO_WIN + ' goals wins.',
+  cup: 'Win two games to get the trophy. Each game is first to ' + CUP_GOALS + ' goals.',
+  crazy: 'A new silly rule after every goal. First to ' + GOALS_TO_WIN + ' goals wins.',
+  hero: 'You both get the same 5 levels, each on your own screen. ' + RACE_TRIES + ' tries at each one. The most stars wins.'
+};
+const gameName = game => $('games').querySelector('[data-g=' + game + ']').textContent;
 // One against one plays differently, so it has its own words
 const ABOUT1 = {
   classic: 'Run anywhere in your half. Run fast into the ball to shoot. Touch it gently to keep it, then aim and shoot. First to ' + GOALS_TO_WIN + ' goals wins.',
   duel: 'Red: WASD or mouse, Space or click to shoot. Blue: arrow keys, Enter to shoot. On a phone, blue plays on the top half of the screen. Run anywhere in your half.'
 };
 function showScore() {
-  $('us').textContent = mode === 'hero' ? starCount() : us; $('them').textContent = them;
-  $('name1').textContent = mode === 'targets' ? 'Points' : mode === 'hero' ? 'Stars' : mode === 'duel' ? 'Red' : 'You'; $('name2').textContent = mode === 'duel' ? 'Blue' : mode === 'online' ? 'Friend' : 'CPU';
-  $('name1').className = guest() ? 'b' : 'r'; $('name2').className = guest() ? 'r' : 'b'; $('them').hidden = $('name2').hidden = mode === 'targets' || mode === 'hero';
+  $('us').textContent = mode === 'hero' && !linked() ? starCount() : us; $('them').textContent = them;
+  $('name1').textContent = withFriend() ? 'You' : mode === 'targets' ? 'Points' : mode === 'hero' ? 'Stars' : mode === 'duel' ? 'Red' : 'You'; $('name2').textContent = mode === 'duel' ? 'Blue' : withFriend() ? 'Friend' : 'CPU';
+  $('name1').className = inBlue() ? 'b' : 'r'; $('name2').className = inBlue() ? 'r' : 'b'; $('them').hidden = $('name2').hidden = !linked() && (mode === 'targets' || mode === 'hero');
   const game = isMatch(); $('clock').hidden = !game || state === 'menu'; for (const [id, n] of [['name1', mine], ['name2', theirs]]) { if (game) $(id).textContent = TEAMS[n].short; $(id).style.background = game ? TEAMS[n].shirt : ''; $(id).style.color = game && n === 2 ? '#14213d' : ''; }
 }
 let infoNow = null;
-const aimList = () => heroAims(H.n).map((a, i) => '<div class="f"><span class="' + (starsOf(H.n)[i] ? 'y' : '') + '">\u2605</span>' + AIMS[a][0] + '</div>').join('');
+const aimList = () => heroAims(H.n).map((a, i) => '<div class="f"><span class="' + ((racing() ? H.phase === 'done' && H.won && H.got >> i & 1 : starsOf(H.n)[i]) ? 'y' : '') + '">\u2605</span>' + AIMS[a][0] + '</div>').join('');
 function showInfo() {
-  const row = (name, list, n) => '<div><b>' + name + '</b>' + Array.from({ length: n }, (_, i) =>
+  const row = (name, list, n) => '<div' + (linked() ? ' class="f"' : '') + '><b>' + name + '</b>' + Array.from({ length: n }, (_, i) =>
     '<i class="' + (list[i] === undefined ? '' : list[i] ? 'y' : 'n') + '"></i>').join('') + '</div>';
   const left = LIVES - them, n = Math.max(KICKS, kicks.us.length, kicks.them.length);
-  const html = state === 'menu' || isMatch() ? '' : mode === 'hero' ? '<div>' + (H.n + 1) + '. ' + HERO[H.n].t + '</div>' + aimList() : {
-    classic: 'First to ' + GOALS_TO_WIN + ', CPU level ' + level, duel: 'First to ' + GOALS_TO_WIN, online: 'First to ' + GOALS_TO_WIN,
-    crazy: RULES[rule], cup: CUP[round].stage + ': ' + CUP[round].team,
-    power: fx.length ? fx.map(e => '<div>' + (e.side > 0 ? 'You: ' : 'CPU: ') + POWERS[e.kind].name + ' ' + Math.ceil(e.left) + '</div>').join('') : 'Hit the box for a power',
+  const html = state === 'menu' || isMatch() ? '' : mode === 'hero' ? (racing() ? '<div>' + time(clock) + ', level ' + Math.min(5, H.at + 1) + ' of 5</div><div class="f">' + HERO[H.n].t + ', try ' + H.tries + ' of ' + RACE_TRIES + '</div>' : '<div>' + (H.n + 1) + '. ' + HERO[H.n].t + '</div>') + aimList() : {
+    classic: 'First to ' + GOALS_TO_WIN + (linked() ? '' : ', CPU level ' + level), duel: 'First to ' + GOALS_TO_WIN,
+    crazy: RULES[rule], cup: linked() ? 'Game ' + (round + 1) + ', first to ' + CUP_GOALS + '</div><div class="f">Games won: ' + net.wins.join(' - ') : CUP[round].stage + ': ' + CUP[round].team,
+    power: fx.length ? fx.map(e => (e.side > 0 ? 'You: ' : linked() ? 'Friend: ' : 'CPU: ') + POWERS[e.kind].name + ' ' + Math.ceil(e.left)).join('</div><div>') : 'Hit the box for a power',
     timed: clock > 0 ? time(clock) : 'Next goal wins',
-    pens: row('You', kicks.us, n) + row('CPU', kicks.them, n),
-    survival: 'Ball speed ' + Math.round(pace() * 100) + '%, ' + left + (left === 1 ? ' life' : ' lives') + ' left',
-    targets: time(clock) + ', best ' + Math.max(us, bestNow())
+    pens: row('You', kicks.us, n) + row(linked() ? 'Friend' : 'CPU', kicks.them, n),
+    survival: 'Ball speed ' + Math.round(pace() * 100) + '%' + (linked() ? '</div><div class="f"><b>Lives</b>you ' + left + ', friend ' + (LIVES - us) : ', ' + left + (left === 1 ? ' life' : ' lives') + ' left'),
+    targets: time(clock) + (linked() ? '' : ', best ' + Math.max(us, bestNow()))
   }[mode];
-  const [a, b] = mode === 'duel' ? ['Red', 'Blue'] : ['You', mode === 'online' ? 'Friend' : 'CPU'];
+  const [a, b] = mode === 'duel' ? ['Red', 'Blue'] : ['You', linked() ? 'Friend' : 'CPU'];
   const all = html && sideSize === 1 ? '<div>' + html + '</div><div class="f">1v1</div>' : html && !drill() && mode !== 'hero' ? '<div>' + html + '</div><div class="f"><b>' + a + '</b>' + shape[1].name + '</div><div class="f"><b>' + b + '</b>' + shape[-1].name + '</div>' : html;
   if (all !== infoNow) { $('info').innerHTML = infoNow = all; $('info').hidden = !all; }
+}
+// The end of a game with a friend: a title and what happened
+function endedOnline(score) {
+  const best3 = mode === 'cup', [a, b] = best3 ? net.wins : [us, them], who = us > them ? 'You win' : us < them ? 'Your friend wins' : 'It is a draw', games = n => n + (n === 1 ? ' game' : ' games');
+  const text = !best3 ? racing() ? 'You got ' + us + (mode === 'hero' ? ' stars' : ' points') + ' and your friend got ' + them + '.' : score
+    : score + (Math.max(a, b) > 1 ? ' You won ' + games(a) + ' and your friend won ' + games(b) + '.' : ' Games won: ' + a + ' - ' + b + '. The first to win two gets the trophy.');
+  return [who + (best3 ? Math.max(a, b) > 1 ? ' the cup' : ' game ' + (a + b) : '') + (us > them ? '!' : ''), text + (guest() && !(best3 && Math.max(a, b) < 2) ? ' Your friend can also pick another game.' : '')];
 }
 let shownState = '', shownAt = 0;                              // the screen you see, and since when
 const justEnded = () => state === 'over' && performance.now() - shownAt < 900;     // a shot you were still trying to take must not skip the result
@@ -1770,12 +1852,14 @@ function show() {
   const paused = state === 'paused';
   $('menu').hidden = state === 'playing' && !leaving;
   $('pause').disabled = state !== 'playing';
-  const lobby = mode === 'online' && state === 'menu', busy = net !== null, hero = mode === 'hero';
-  $('pause').textContent = mode === 'online' ? 'Leave' : 'Pause';
+  const lobby = mode === 'online' && state === 'menu', busy = net !== null, hero = mode === 'hero' && !linked();
+  $('pause').textContent = withFriend() ? 'Leave' : 'Pause';
   $('go').hidden = lobby; $('lobby').hidden = !lobby || inClaude();
-  $('lobbyStart').hidden = busy; $('cancel').hidden = !busy; $('lobbyWait').hidden = !(busy && net.role === 'host' && $('code').textContent === net.code);
+  const picks = !inClaude() && !invited && (lobby ? !busy : state === 'over' && linked() && !guest() && !(mode === 'cup' && Math.max(...net.wins) < 2)); // the host picks the game, also after one has ended
+  $('games').hidden = !picks; for (const b of $('games').children) b.setAttribute('aria-pressed', b.dataset.g === versus);
+  $('lobbyStart').hidden = busy; $('create').hidden = invited; $('cancel').hidden = !busy; $('lobbyWait').hidden = !(busy && net.role === 'host' && $('code').textContent === net.code);
   const done = isMatch() && state === 'over';
-  $('modes').hidden = paused || done || champion() || leaving || busy || hero; $('quit').hidden = !$('modes').hidden || lobby; $('levels').hidden = done || mode === 'cup' || hero || pvp();
+  $('modes').hidden = paused || done || champion() || leaving || busy || hero || lobby; $('quit').hidden = !$('modes').hidden || lobby; $('levels').hidden = done || mode === 'cup' || hero || pvp();
   $('quit').textContent = hero && state !== 'menu' ? 'All levels' : 'Main menu'; $('again').hidden = !hero || state !== 'over';
   $('aims').hidden = !hero; $('map').hidden = !hero || state !== 'menu';
   if (hero) {
@@ -1785,7 +1869,7 @@ function show() {
       + '<small>' + starsOf(n).map(on => on ? '<b>\u2605</b>' : '\u2605').join('') + '</small></button>').join('');
   }
   for (const b of $('modes').children) b.setAttribute('aria-pressed', b.dataset.m === mode);
-  $('sizes').hidden = done || drill() || hero || paused || champion() || leaving || busy || (lobby && inClaude());
+  $('sizes').hidden = withFriend() ? !picks || versus === 'pens' || versus === 'targets' || versus === 'hero' : done || drill() || hero || paused || champion();
   for (const b of $('sizes').querySelectorAll('button')) b.setAttribute('aria-pressed', +b.dataset.n === players);
   $('levelName').textContent = 'CPU level ' + level + ': ' + ['', 'Beginner', 'Very easy', 'Easy', 'Fair', 'Normal', 'Tricky', 'Hard', 'Expert', 'Unbeatable?'][level];
   for (const b of $('levels').querySelectorAll('button')) {
@@ -1796,7 +1880,7 @@ function show() {
   const cupNow = CUP[round], next = CUP[round + 1], score = 'Final score ' + us + ' to ' + them + '.';
   const last = H.n === HERO.length - 1, gotNow = [1, 2, 4].filter(b => H.got & b).length;
   const goalList = side => F.scorers.filter(g => g.side === side).map(g => g.name + ' ' + g.min + "'" + (g.own ? ' (own goal)' : '')).join(', ');
-  const ended = isMatch() ? [us > them ? 'You win!' : us < them ? TEAMS[theirs].name + ' win' : 'It\'s a draw', TEAMS[mine].name + ' ' + us + ' - ' + them + ' ' + TEAMS[theirs].name + '. ' + [goalList(1), goalList(-1)].filter(Boolean).join('; ')] : hero ? [last ? 'You are a legend!' : ['', 'Goal!', 'Great goal!', 'Perfect!'][gotNow] || 'Goal!', HERO[H.n].t + ': ' + gotNow + (gotNow === 1 ? ' star' : ' stars') + ' this time.'] : mode === 'online' ? [us > them ? 'You win!' : 'Your friend wins', score] : mode === 'duel' ? [us > them ? 'Red wins!' : 'Blue wins!', score]
+  const ended = isMatch() ? [us > them ? 'You win!' : us < them ? TEAMS[theirs].name + ' win' : 'It\'s a draw', TEAMS[mine].name + ' ' + us + ' - ' + them + ' ' + TEAMS[theirs].name + '. ' + [goalList(1), goalList(-1)].filter(Boolean).join('; ')] : hero ? [last ? 'You are a legend!' : ['', 'Goal!', 'Great goal!', 'Perfect!'][gotNow] || 'Goal!', HERO[H.n].t + ': ' + gotNow + (gotNow === 1 ? ' star' : ' stars') + ' this time.'] : linked() ? endedOnline(score) : mode === 'duel' ? [us > them ? 'Red wins!' : 'Blue wins!', score]
     : mode === 'cup' ? champion() ? ['Champions!', 'You beat the ' + cupNow.team + ' ' + us + ' to ' + them + ' and won the trophy. Trophies so far: ' + (best.cups || 1) + '.']
       : us > them ? ['You\'re through!', score + ' Next is the ' + next.stage.toLowerCase() + ' against the ' + next.team + '.']
       : ['Knocked out', 'The ' + cupNow.team + ' won ' + them + ' to ' + us + '. Start again from the quarter-final.']
@@ -1804,15 +1888,18 @@ function show() {
     : mode === 'survival' ? ['Game over', 'You scored ' + us + (us === 1 ? ' goal' : ' goals') + ' and lasted ' + time(elapsed) + '.' + extra]
     : [us > them ? 'You win!' : 'CPU wins', score];
   const [a, b, c] = {
-    menu: hero ? ['Level ' + (H.n + 1), HERO[H.n].t + '. ' + HERO[H.n].s, 'Play level ' + (H.n + 1)] : ['Soccer pong', lobby && inClaude() ? 'Online games do not work inside Claude. Open the game on its own website to play a friend online.' : sideSize === 1 && ABOUT1[mode] || ABOUT[mode], 'Kick off'],
+    menu: hero ? ['Level ' + (H.n + 1), HERO[H.n].t + '. ' + HERO[H.n].s, 'Play level ' + (H.n + 1)] 
+      : lobby ? ['Play online', inClaude() ? 'Online games do not work inside Claude. Open the game on its own website to play a friend online.' : invited ? 'Your friend has picked the game. You two play against each other, each on your own phone or computer.' : busy && net.role === 'guest' ? 'You two play against each other, each on your own phone or computer.'
+        : gameName(versus) + ': ' + ONLINE[versus] + (busy ? '' : ' Create the game and send your friend the link, or type in their code.'), '']
+      : ['Soccer pong', sideSize === 1 && ABOUT1[mode] || ABOUT[mode], 'Kick off'],
     paused: ['Paused', hero ? HERO[H.n].s : isMatch() ? (touching ? 'Left thumb: run. Right thumb: hold Shoot and drag to aim. Tap Pass, or hold it for a high ball.' : 'Arrows or WASD run, Shift sprints. E passes (hold for a high ball), Q through ball, Space shoots, F skill move. Defending: Space tackles, Q slides, E switches player.') : 'Press Space or Resume to carry on.', 'Resume'],
-    over: [...ended, hero ? last ? 'Play again' : 'Next level' : mode === 'cup' && us > them && next ? 'Play the ' + next.stage.toLowerCase() : 'Play again'],
+    over: [...ended, linked() ? mode === 'cup' && Math.max(...net.wins) < 2 ? 'Play game ' + (net.wins[0] + net.wins[1] + 1) : guest() || versus === mode ? 'Play again' : 'Play ' + gameName(versus) : hero ? last ? 'Play again' : 'Next level' : mode === 'cup' && us > them && next ? 'Play the ' + next.stage.toLowerCase() : 'Play again'],
     playing: ['Leave the game?', 'The match is still going. If you leave, it ends for your friend too.', 'Keep playing']
   }[state];
-  document.body.className = (state === 'menu' && !$('modes').hidden && mode !== 'hero' ? 'start ' : '') + (isMatch() ? state === 'playing' ? 'match play' : 'match' : '');
-  $('menu').classList.toggle('tuning', tuning); $('settings').hidden = !tuning; if (tuning) { document.body.classList.remove('start'); for (const b of $('hours').children) b.setAttribute('aria-pressed', b.dataset.h === hour); $('angles').innerHTML = ANGLES.map(([id, name]) => '<button data-a="' + id + '" aria-pressed="' + (id === angle) + '">' + name + '</button>').join(''); $('angleText').textContent = ANGLES.find(q => q[0] === angle)[2] + (matchMedia('(pointer: coarse)').matches ? '' : ' While you play, press C to change it, or N for day and night.'); $('sound2').textContent = muted ? 'Sound is off' : 'Sound is on'; }
+  document.body.className = (state === 'menu' && !($('modes').hidden && $('games').hidden) && mode !== 'hero' ? 'start ' : '') + (isMatch() ? state === 'playing' ? 'match play' : 'match' : '');
+  $('menu').classList.toggle('tuning', tuning); $('menu').classList.toggle('ended', state === 'over'); $('settings').hidden = !tuning; if (tuning) { document.body.classList.remove('start'); for (const b of $('hours').children) b.setAttribute('aria-pressed', b.dataset.h === hour); $('angles').innerHTML = ANGLES.map(([id, name]) => '<button data-a="' + id + '" aria-pressed="' + (id === angle) + '">' + name + '</button>').join(''); $('angleText').textContent = ANGLES.find(q => q[0] === angle)[2] + (matchMedia('(pointer: coarse)').matches ? '' : ' While you play, press C to change it, or N for day and night.'); $('sound2').textContent = muted ? 'Sound is off' : 'Sound is on'; }
   $('home').setAttribute('aria-label', tuning ? 'Back' : 'Back to the home screen');
-  $('home').hidden = !tuning && !$('modes').hidden && mode !== 'online'; $('moon').hidden = tuning || !$('home').hidden; $('moon').setAttribute('aria-label', hour === 'day' ? 'Play at night' : 'Play by day'); $('title').textContent = tuning ? 'Settings' : a; $('text').textContent = b; if (!$('go').disabled) $('go').textContent = c; // waiting for the players: leave the label alone
+  $('home').hidden = !tuning && !$('modes').hidden; $('moon').hidden = tuning || !$('home').hidden; $('moon').setAttribute('aria-label', hour === 'day' ? 'Play at night' : 'Play by day'); $('title').textContent = tuning ? 'Settings' : a; $('text').textContent = b; if (!$('go').disabled) $('go').textContent = c; // waiting for the players: leave the label alone
 }
 // ---- Hero: 30 short attacks. The game waits while you draw each pass or shot, then everyone moves. ----
 // red: your players, the first one has the ball. Each is [x, z, then a spot to run to on every kick: [x, z], ...]
@@ -1865,7 +1952,7 @@ try { const got = JSON.parse(localStorage.getItem('soccer-hero')); if (Array.isA
 const starsOf = n => [1, 2, 4].map(b => !!((heroStars[n] || 0) & b));
 const starCount = () => HERO.reduce((sum, _, n) => sum + starsOf(n).filter(Boolean).length, 0);
 const unlocked = n => n === 0 || !!((heroStars[n - 1] || 0) & 1);
-const H = { n: 0, phase: 'aim', tries: 0, high: false, plan: null, reds: [], blues: [], won: 0 }; // plan: the kick being drawn
+const H = { n: 0, at: 0, phase: 'aim', tries: 0, high: false, plan: null, reds: [], blues: [], won: 0 }; // plan: the kick being drawn
 const heroOn = () => mode === 'hero' && state === 'playing' && H.phase === 'aim' && timer <= 0;
 
 function heroStart() {
@@ -1933,12 +2020,15 @@ function heroEnd(text, won) {
   if (won) {
     cheer = 2; roar(); inNet = -1;
     const got = heroAims(H.n).reduce((sum, a, i) => sum + (AIMS[a][1](H) ? 1 << i : 0), 0);
-    H.got = got; heroStars[H.n] = (heroStars[H.n] || 0) | got; for (let i = 0; i < H.n; i++) heroStars[i] = heroStars[i] || 0;
+    H.got = got; if (racing()) { us += [1, 2, 4].filter(b => got & b).length; after = heroNext; return showScore(); }
+    heroStars[H.n] = (heroStars[H.n] || 0) | got; for (let i = 0; i < H.n; i++) heroStars[i] = heroStars[i] || 0;
     try { localStorage.setItem('soccer-hero', JSON.stringify(heroStars)); } catch {}
     after = () => { state = 'over'; say(''); whistle(); show(); };
-  } else after = heroStart;
+  } else after = racing() && H.tries >= RACE_TRIES ? heroNext : heroStart;
 }
+function heroNext() { if (++H.at >= net.levels.length) return finish(); H.n = net.levels[H.at]; H.tries = 0; heroStart(); }
 function heroStep(dt) {
+  if (racing() && !(clock = Math.max(0, clock - dt)) && H.phase === 'aim') return finish();
   if (timer > 0) {
     timer -= dt; moveBall(dt);
     if (H.won) H.reds.forEach((m, i) => heroRun(m, H.by.x + Math.cos(i * 2.1) * (m === H.by ? 0 : 1.2), H.by.z + Math.sin(i * 2.1) * (m === H.by ? 0 : 1.2), 5, dt)); else for (const m of [...H.reds, ...H.blues, cpu]) m.vx = m.vz = 0;
@@ -1998,8 +2088,19 @@ const heroTo = m => heroPath(...heroSpot(m));
 
 function clearExtras() { ball = first; spare = null; rule = ''; R = BALL; fx = []; pickup = null; pickupIn = 4; owner = 0; }
 function newGame() {
-  if (mode === 'hero') { setTeams(); H.tries = 0; clearExtras(); heroStart(); whistle(); return; }
-  if (mode === 'cup' && state === 'over') round = us > them && round < CUP.length - 1 ? round + 1 : 0;
+  if (linked()) {
+    net.done = false; net.foe = { at: 1, done: false }; H.at = 0;
+    if (!guest()) {                                 // the host counts the games, and picks five Hero levels from easy to hard
+      if (net.game !== mode || Math.max(...net.wins) > 1) net.wins = [0, 0];
+      net.game = mode; net.match++; net.levels = mode === 'hero' ? [0, 6, 12, 18, 24].map(q => q + Math.floor(Math.random() * 6)) : [];
+    }
+  }
+  if (mode === 'hero') {
+    setTeams(); H.tries = 0; clearExtras(); if (linked()) { us = them = 0; clock = RACE_TIME; H.n = net.levels[0]; }
+    heroStart(); whistle(); return;
+  }
+  if (linked()) round = Math.min(2, net.wins[0] + net.wins[1]);
+  else if (mode === 'cup' && state === 'over') round = us > them && round < CUP.length - 1 ? round + 1 : 0;
   us = them = elapsed = 0; record = false; clearExtras(); kicks = { us: [], them: [] };
   clock = mode === 'timed' ? MATCH_TIME : mode === 'targets' ? TARGET_TIME : 0;
   Object.assign(me, keeperAt(1)); Object.assign(cpu, keeperAt(-1));
@@ -2013,16 +2114,17 @@ function newGame() {
 function go() {
   if (tuning) { tuning = false; return show(); }
   if (leaving) { leaving = false; return show(); }
-  if (mode === 'online') {
-    if (!net || state !== 'over') return;
-    wakeSound(); if (guest()) { net.again++; return; }
-  }
   wakeSound();
+  if (withFriend()) {
+    if (!linked() || state !== 'over') return;
+    if (guest()) net.again++; else startOnline();
+    return;
+  }
   if (mode === 'hero' && state === 'over' && H.n < HERO.length - 1) H.n++;
   if (state === 'menu' || state === 'over') newGame();
   state = 'playing'; keys = {}; keys2 = {}; show();
 }
-function pause() { if (mode === 'online') { leaving = state === 'playing'; return show(); } if (state === 'playing') { state = 'paused'; show(); } }
+function pause() { if (withFriend()) { leaving = state === 'playing'; return show(); } if (state === 'playing') { state = 'paused'; show(); } }
 // Back to the menu, with everyone in their places
 function menu() {
   clearExtras(); round = party = 0; F.phase = 'play'; F.me = F.dead = null; F.table = false;
@@ -2044,6 +2146,7 @@ function tone(type, f0, f1, len, vol) {
   o.connect(g).connect(ac.destination); o.start(t); o.stop(t + len);
 }
 function thump(f, vol) { noise('thump', Math.round(f), Math.round(vol * 100) / 100); tone('sine', f, f / 3, .16, vol); }
+function chime() { noise('chime'); tone('triangle', 520, 1040, .3, .3); }
 function whistle() { noise('whistle'); tone('square', 2300, 2150, .25, .05); }
 function roar() {
   noise('roar');
@@ -2519,7 +2622,7 @@ function build() {
   function moveFans(dt) {
     const still = calm.matches ? 0 : 1, shot = Math.hypot(first.vx, first.vz) > 15 && !inNet ? .3 : 0; // they half rise for a shot
     fanTime.value += dt * still;
-    const own = guest() ? -1 : 1;
+    const own = inBlue() ? -1 : 1;
     for (const [m, side] of [[redMood, own], [blueMood, -own]]) {
       const want = party ? (party === side ? 1 : -.85) : state === 'playing' && Math.sign(-first.vz) === side ? shot : 0;
       const goal = want * (still || .4); m.value += (goal - m.value) * (1 - Math.exp(-dt * (Math.abs(goal) > Math.abs(m.value) ? 5 : 1.8)));
@@ -3385,7 +3488,7 @@ function build() {
       }
       for (const e of [-1, 1]) goals[e].scale.x += (goalAt(e) / GOAL - goals[e].scale.x) * Math.min(1, dt * 10);
       for (const b of ends) { const w = W - GOAL * goals[b.e].scale.x; b.o.scale.x = w / (W - GOAL); b.o.position.x = b.x * (W - w / 2); }
-      const kitWant = isMatch() ? 100 + mine * 10 + theirs : mode === 'cup' ? round + 1 : mode === 'hero' && H.n > 9 ? H.n > 19 ? 3 : 2 : guest() ? 9 : 0;
+      const kitWant = isMatch() ? 100 + mine * 10 + theirs : mode === 'cup' && !linked() ? round + 1 : mode === 'hero' ? H.n > 19 ? 3 : H.n > 9 ? 2 : 0 : guest() ? 9 : 0;
       if (kitWant !== kitNow) {
         kitNow = kitWant; const c = CUP[(kitNow - 1) % 3];
         const them = kitNow > 99 ? TEAMS[theirs] : kitNow === 9 ? RED : kitNow ? c : BLUE, ours = kitNow > 99 ? TEAMS[mine] : kitNow === 9 ? BLUE : RED; // a friend who joins plays in blue
@@ -3401,7 +3504,7 @@ function build() {
       } else orb.visible = true;
       const glow = inNet || calm.matches ? 0 : clamp((v - 13) / 14, 0, 1), hot = fx.some(e => e.kind === 'fire' && e.side === owner);
       drawStreak(dt, live, glow, hot);
-      guide.visible = !!aiming(); const flying = live && mode !== 'hero' && locked() && ball.to.mate ? ball.to : null; // the ring stays on the player while the ball is on its way
+      guide.visible = !!aiming() && !(mode === 'pens' && aiming() < 0); const flying = live && mode !== 'hero' && locked() && ball.to.mate ? ball.to : null; // the ring stays on the player while the ball is on its way
       mark.visible = !!flying || (guide.visible && !drill() && sideSize > 1);
       const goes = flying || (mark.visible ? passPick() : null), passing = goes && (back || hover);
       if (goes) { mark.position.set(goes.x, .05, goes.z); mark.scale.setScalar((passing || flying ? 1.25 : 1) + Math.sin(seconds * 7) * .08); }
@@ -3417,7 +3520,8 @@ function build() {
     if (net && net.open && now - net.heard > 20000) endNet('Lost the connection to your friend.');
     const side = aiming(), duel = mode === 'duel', who = duel ? (side > 0 ? 'Red: ' : 'Blue: ') : '';
     const alone = drill() || sideSize === 1;
-    const tip = net && net.open && !heardLately() ? 'Waiting for your friend...' : mode === 'online' && side < 0 ? 'Your friend is aiming. Get ready!' : side ? who + (alone ? duel ? (touching ? 'drag to aim, let go to shoot' : side > 0 ? 'aim, Space or click to shoot' : 'left and right to aim, Enter to shoot') : (touching ? 'Drag to aim, let go to shoot' : 'Aim with the mouse or ' + (facing.rx ? 'left and right' : 'up and down') + '. Click or Space to shoot')
+    const tip = racing() && net.done && state === 'playing' ? 'You are done! Your friend is still ' + (mode === 'hero' ? 'on level ' + net.foe.at + ' of 5' : 'playing')
+      : linked() && !racing() && !heardLately() ? 'Waiting for your friend...' : linked() && side < 0 && mode !== 'pens' ? 'Your friend is aiming. Get ready!' : linked() && side < 0 ? 'Move to save the kick!' : side ? who + (alone ? duel ? (touching ? 'drag to aim, let go to shoot' : side > 0 ? 'aim, Space or click to shoot' : 'left and right to aim, Enter to shoot') : (touching ? 'Drag to aim, let go to shoot' : 'Aim with the mouse or ' + (facing.rx ? 'left and right' : 'up and down') + '. Click or Space to shoot')
       : touching ? (duel ? 'drag and let go to shoot, tap a teammate to pass' : 'Drag and let go to shoot, pull ' + (facing.rx ? 'down' : 'left') + ' to pass back. Or tap a teammate')
       : duel ? (side > 0 ? 'aim, Space to shoot, E to pass, Q to pass back' : 'left and right to aim, Enter to shoot, right Shift to pass') : 'Click to shoot, or click a teammate to pass. Keys: E pass, Q pass back')
       : mode === 'pens' && shotSide < 0 && state === 'playing' ? 'Move to save the kick!' : '';
@@ -3482,7 +3586,7 @@ $('back').onclick = e => { e.currentTarget.blur(); if (aiming() === 1 || mode ==
 $('go').onclick = e => { go(); e.currentTarget.blur(); };
 $('pause').onclick = e => { pause(); e.currentTarget.blur(); };
 $('sound').onclick = e => { muted = !muted; e.currentTarget.textContent = muted ? 'Unmute' : 'Mute'; e.currentTarget.blur(); };
-$('quit').onclick = () => { if (net) return endNet(); if (mode === 'hero' && state === 'menu') mode = 'match'; menu(); };
+$('quit').onclick = () => { if (net) return endNet(); if (mode === 'hero' && state === 'menu') mode = 'classic'; menu(); };
 const settle1 = () => { tuning = false; show(); };
 $('gear').onclick = () => { tuning = true; show(); $('menu').scrollTop = 0; };
 $('done').onclick = settle1;
@@ -3491,7 +3595,7 @@ $('moon').onclick = () => { setHour(hour === 'day' ? 'night' : 'day'); show(); }
 $('hours').onclick = e => { if (e.target.dataset.h) { setHour(e.target.dataset.h); show(); } };
 $('sound2').onclick = () => { $('sound').click(); show(); };
 // Back to the home screen from anywhere: levels, online, pause or the end of a game
-$('home').onclick = () => { if (tuning) return settle1(); if (net) endNet(); if (mode === 'hero' || mode === 'online') mode = 'match'; note(''); menu(); $('menu').scrollTop = 0; };
+$('home').onclick = () => { if (tuning) return settle1(); if (net) endNet(); invited = false; if (mode === 'hero' || mode === 'online') mode = 'classic'; note(''); menu(); $('menu').scrollTop = 0; };
 $('again').onclick = () => { newGame(); state = 'playing'; show(); };
 $('map').onclick = e => { const b = e.target.closest('button'); if (b && !b.disabled) { H.n = +b.dataset.n; show(); $('map').querySelector('[data-n="' + H.n + '"]').focus({ preventScroll: true }); } };
 $('high').onclick = e => { if (heroOn()) { H.high = !H.high; if (H.redraw) H.redraw(); } e.currentTarget.blur(); };
@@ -3512,23 +3616,25 @@ $('copy').onclick = async () => {
   try { await navigator.clipboard.writeText(link); note('Link copied. Send it to your friend, and keep this page open.'); }
   catch { note('Send your friend this link: ' + link); }
 };
-$('modes').onclick = e => { if (e.target.dataset.m) { if (net) endNet(); mode = e.target.dataset.m; note(''); if (mode === 'hero') { const n = HERO.findIndex((_, i) => !starsOf(i)[0]); H.n = n < 0 ? 0 : n; } menu(); $('menu').scrollTop = 0; } };
+$('games').onclick = e => { if (e.target.dataset.g) { versus = e.target.dataset.g; note(''); show(); } };
+$('modes').onclick = e => { if (e.target.dataset.m) { if (net) endNet(); invited = false; if (e.target.dataset.m === 'online' && ONLINE[mode]) versus = mode; mode = e.target.dataset.m; note(''); if (mode === 'hero') { const n = HERO.findIndex((_, i) => !starsOf(i)[0]); H.n = n < 0 ? 0 : n; } menu(); $('menu').scrollTop = 0; } };
 $('mine').onclick = () => { do mine = (mine + 1) % TEAMS.length; while (mine === theirs); show(); };
 $('theirs').onclick = () => { do theirs = (theirs + 1) % TEAMS.length; while (mine === theirs); show(); };
 $('sizes').onclick = e => { if (e.target.dataset.n) { players = +e.target.dataset.n; try { localStorage.setItem('soccer-size', players); } catch {} if (state === 'menu') menu(); else show(); } };
 $('levels').onclick = e => { if (e.target.dataset.l) { level = +e.target.dataset.l; try { localStorage.setItem('soccer-level', level); } catch {} show(); } };
-addEventListener('blur', () => { for (const k in typed) typed[k] = false; keys = {}; keys2 = {}; if (mode !== 'online') pause(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden && mode !== 'online') pause(); if (!document.hidden && net && net.wake) net.wake(); });
+addEventListener('blur', () => { for (const k in typed) typed[k] = false; keys = {}; keys2 = {}; if (!withFriend()) pause(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && !withFriend()) pause(); if (!document.hidden && net && net.wake) net.wake(); });
 
 // On claude.ai, a match in progress survives a page update. Elsewhere this does nothing.
 const hot = window.claude?.hot;
-hot?.snapshot(() => ({ us, them, level, state, mode, clock, elapsed, kicks, round, players }));
+hot?.snapshot(() => ({ us, them, level, state, mode: withFriend() ? 'online' : mode, clock, elapsed, kicks, round, players }));
 function start(d) {
   const invite = /^#join-([a-z0-9]{5})$/i.exec(location.hash);
-  if (invite) { mode = 'online'; $('friendCode').value = invite[1].toUpperCase(); note('Your friend invited you. Press Join to play!'); }
+  if (invite) { mode = 'online'; invited = true; $('friendCode').value = invite[1].toUpperCase(); note('Your friend invited you. Press Join to play!'); }
   else if (d?.level) {
     ({ us, them, level, state, mode = 'classic', clock = 0, elapsed = 0, kicks = kicks, round = 0, players = players } = d); if (!LEVELS[level] || level < 1) level = 3;
-    if (mode === 'online' || mode === 'hero' || mode === 'match') state = 'menu';
+    if (mode === 'match') mode = 'classic';
+    if (mode === 'online' || mode === 'hero') state = 'menu';
     if (state === 'playing' || state === 'paused') {
       if (!drill() && mode !== 'timed' && mode !== 'survival' && Math.max(us, them) >= goalsToWin()) state = 'over';
       else { state = 'paused'; if (mode === 'crazy') newRule(); if (drill()) nextKick(); else serve(1); }
