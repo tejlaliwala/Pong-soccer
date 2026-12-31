@@ -986,8 +986,8 @@ function kickDone(text, scored) {
   (shotSide > 0 ? kicks.us : kicks.them).push(scored);
   if (scored) { if (shotSide > 0) us++; else them++; }
   showScore();
-  const a = kicks.us.length, b = kicks.them.length;
-  const over = us > them + Math.max(0, KICKS - b) || them > us + Math.max(0, KICKS - a) || (a >= KICKS && a === b && us !== them);
+  const a = kicks.us.length, b = kicks.them.length, n = Math.max(KICKS, a, b);      // both sides get the same number of kicks
+  const over = us > them + n - b || them > us + n - a;
   after = over ? finish : nextKick;
 }
 function drillStep(dt) {
@@ -1118,7 +1118,7 @@ const goalie = side => side > 0 ? me : cpu, sideMen = side => men.filter(m => m.
 const nearest = (list, to) => list.reduce((a, b) => !a || dist(b, to) < dist(a, to) ? b : a, null);
 const nameOf = p => TEAMS[p.side > 0 ? mine : theirs].men[p.mate ? p.slot + 1 : 0];
 // How good each team is, from 0 to 1. Your teammates are steady at every level
-const grade = side => side > 0 ? F.auto || .55 : (.14 + (level - 1) / 8 * .86) * (isMatch() && sideSize === 3 && level < 9 ? .82 : 1);
+const grade = side => side > 0 ? F.auto || .55 : (.14 + (level - 1) / 8 * .86) * (!isMatch() || level > 8 ? 1 : sideSize === 2 ? .72 : sideSize === 3 ? .82 : 1);
 const quick = side => side > 0 ? 1 : .8 + .24 * grade(-1);
 const shout = (text, len = 1.2) => { say(text); noteLeft = len; };
 
@@ -1222,7 +1222,7 @@ function carry(p, dt) {
   ball.x += p.vx * dt; ball.z += p.vz * dt;
   ball.x += (p.x + p.fx / n * push - p.fz / n * sway - ball.x) * k; ball.z += (p.z + p.fz / n * push + p.fx / n * sway - ball.z) * k; ball.y += (R - ball.y) * k; ball.vx = p.vx; ball.vz = p.vz; ball.vy = 0;
 }
-function letGo(p) { holder = null; p.rest = .4; p.kick = p.hands === 2 ? 0 : 1; p.throwing = p.hands ? .4 : 0; p.hands = 0; p.held = 0; owner = p.side; F.last = p; if (ball.y < 1) ball.y = R; if (F.phase === 'dead') { F.phase = 'play'; F.dead = null; } }
+function letGo(p) { holder = null; p.rest = .4; p.kick = p.hands === 2 ? 0 : 1; p.throwing = p.hands ? .4 : 0; p.hands = 0; p.held = 0; owner = p.side; F.last = p; if (ball.y < 1) ball.y = R; if (F.phase === 'dead') { F.entry = F.dead.kind === 'throw' || F.dead.kind === 'corner' ? .6 : 0; F.phase = 'play'; F.dead = null; } }
 // Where to play it so that it arrives in front of a teammate
 function lead(to, v, ahead = 0) {
   let x = to.x, z = to.z;
@@ -1319,8 +1319,10 @@ function fire(p, w) {
     if (p.side > 0) p.fz += (-p.side - p.fz) * .6;
     return strike(p, w.x, w.power * .97, F.auto ? .2 : 0, ball.y > 1.2);
   }
-  const to = aimPal(p, ax, az, w.kind === 'through'); if (to && !(p.down > .3)) send(p, to, to.mate ? w.kind : 'low', .02);
+  const to = aimPal(p, ax, az, w.kind === 'through'); if (to && !(p.down > .3)) send(p, to, to.mate ? w.kind : 'low', .02); else if (!to && F.dead && F.dead.kind !== 'pen') soloStart(p);
 }
+// One against one there is nobody to pass to: play starts with the ball at your feet
+function soloStart(p) { letGo(p); win(p); p.kick = p.think = 0; }
 function swapMan() {
   const list = sideMen(1).filter(m => m !== F.me && !m.stun), h = holder || ball, cost = m => dist(m, h) + (m.z - h.z < -1 ? 3 : 0);   // those behind the ball are the most use
   const to = list.sort((a, b) => cost(a) - cost(b))[0]; if (to) { F.me = to; F.picked = 1.2; }
@@ -1590,12 +1592,14 @@ function rollBall(dt) {
 }
 function hitPost() { if (F.phase === 'play' && ball.shot) { shout('Off the post!', .9); F.excite = 1; ball.shot = null; F.spin = 0; } }
 function watchLines() {
-  if (Math.abs(ball.z) > L + R) {
+  const over = Math.abs(ball.z) > L + R, wide = Math.abs(ball.x) > W + R;
+  if (F.entry > 0) { if (over || wide) return; if (!holder || Math.abs(holder.x) < W && Math.abs(holder.z) < L) F.entry = 0; }     // taken from behind the line: it is only out again once it has come in
+  if (over) {
     const s = Math.sign(ball.z), by = F.last ? F.last.side : owner || 1;
     if (Math.abs(ball.x) < GOAL && ball.y < BAR + .1 && !(holder && holder.hands)) return matchGoal(-s);
     if (by === s) stopFor('corner', -s, Math.sign(ball.x || 1) * (W - .3), s * (L - .3));
     else { if (ball.shot && Math.abs(ball.x) < GOAL + 1.6) F.excite = .9; stopFor('goal', s, Math.sign(ball.x || 1) * 1.6, s * (L - 2.6)); }
-  } else if (Math.abs(ball.x) > W + R) stopFor('throw', F.last ? -F.last.side : 1, Math.sign(ball.x) * (W + .15), clamp(ball.z, 1 - L, L - 1));
+  } else if (wide) stopFor('throw', F.last ? -F.last.side : 1, Math.sign(ball.x) * (W + .15), clamp(ball.z, 1 - L, L - 1));
 }
 function matchGoal(side) {
   const own = F.last && F.last.side !== side, by = own ? F.last : (F.last || nearest(sideMen(side), ball)); if (holder) holder = null; ball.to = null;
@@ -1672,6 +1676,9 @@ function matchStep(dt) {
   if (F.me && !F.auto && holder && holder.side < 0) challenge(F.me, dt);
   keep(me, dt); keep(cpu, dt);
   if (holder) carry(holder, dt); else { rollBall(dt); gather(); }
+  if (F.entry > 0) {                                             // with the ball at your feet, the first steps lead onto the field
+    F.entry -= dt; const h = holder; if (h && Math.abs(h.x) > W - .4) h.vx = -Math.sign(h.x) * 3.5; if (h && Math.abs(h.z) > L - .5) h.vz = -Math.sign(h.z) * 3.5;
+  }
   bump(dt); watchLines();
   if (F.idle > 5) { const p = nearest(men, ball); win(p); }       // never stuck
 }
@@ -1685,7 +1692,7 @@ function deadKick(p, d) {
   const g = grade(p.side); if (d.kind === 'pen') { p.fz = -p.side; return strike(p, (Math.random() < .5 ? 1 : -1) * rnd(1, GOAL - .4), rnd(.3, .7), .5 * (1 - g)); }
   const out = Math.hypot(d.x, d.z + d.side * L); if (d.kind === 'free' && out < 14 && Math.random() < .3 + g * .4) { p.fz = -p.side; return strike(p, (Math.random() < .5 ? 1 : -1) * rnd(1, GOAL - .4), rnd(.4, .8), .7 * (1 - g)); }
   const list = sideMen(p.side).filter(m => m !== p), score = m => Math.min(dist(nearest(foes(m), m), m), 5) + Math.min(lane(m.x, m.z, p.side), 2) + Math.random() * 2 - (d.kind === 'throw' ? dist(m, p) * .25 : 0);
-  const to = list.sort((a, b) => score(b) - score(a))[0]; if (to) send(p, to, d.kind === 'corner' || (d.kind === 'goal' && dist(to, p) > 14) ? 'high' : 'low', .04); else if (sideSize === 2) { p.hands = 0; d.kind === 'kick' || d.kind === 'throw' ? (letGo(p), win(p)) : clearIt(p); }
+  const to = list.sort((a, b) => score(b) - score(a))[0]; if (to) send(p, to, d.kind === 'corner' || (d.kind === 'goal' && dist(to, p) > 14) ? 'high' : 'low', .04); else soloStart(p);
 }
 function bump(dt) {                                            // nobody stands inside anybody else
   const list = [...men, me, cpu];
@@ -1753,7 +1760,10 @@ function showInfo() {
   const all = html && sideSize === 1 ? '<div>' + html + '</div><div class="f">1v1</div>' : html && !drill() && mode !== 'hero' ? '<div>' + html + '</div><div class="f"><b>' + a + '</b>' + shape[1].name + '</div><div class="f"><b>' + b + '</b>' + shape[-1].name + '</div>' : html;
   if (all !== infoNow) { $('info').innerHTML = infoNow = all; $('info').hidden = !all; }
 }
+let shownState = '', shownAt = 0;                              // the screen you see, and since when
+const justEnded = () => state === 'over' && performance.now() - shownAt < 900;     // a shot you were still trying to take must not skip the result
 function show() {
+  if (state !== shownState) { shownState = state; shownAt = performance.now(); }
   showScore(); showInfo();
   $('teams').hidden = !isMatch() || state !== 'menu'; [['mine', mine, 'You'], ['theirs', theirs, 'CPU']].forEach(([id, n, who]) => { const t = TEAMS[n]; $(id).innerHTML = '<small>' + who + '</small>' + t.name; $(id).style.background = t.shirt; $(id).style.color = n === 2 ? '#14213d' : '#fff'; $(id).setAttribute('aria-label', who + ': ' + t.name + '. Press for another team'); });
   $('facts').hidden = !isMatch() || state !== 'over'; if (!$('facts').hidden) $('facts').innerHTML = '<table>' + tally().map(([a, b, c]) => '<tr><td>' + b + '</td><th>' + a + '</th><td>' + c + '</td></tr>').join('') + '</table>';
@@ -2308,7 +2318,7 @@ function build() {
   };
   const netFar = netMat(.92), netNear = netMat(.24);
   // Back, roof and two sides, as one piece. aFree: 0 where the net is tied to the frame, 1 in the middle
-  function net(H, s, m, to) {
+  function netting(H, s, m, to) {
     const pos = [], nor = [], uv = [], free = [], idx = [], z0 = s * L, D = NET, tied = (u, v, w, h) => { const d = Math.min(u * w, (1 - u) * w, v * h, (1 - v) * h); return Math.min(1, d / .45); };
     const sheet1 = (w, h, at, n) => { const nx = Math.max(4, Math.round(w / .22)), ny = Math.max(4, Math.round(h / .22)), o = pos.length / 3; for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const u = i / nx, v = j / ny; pos.push(...at(u * w, v * h)); nor.push(...n); uv.push(u * w / .19, v * h / .19); free.push(tied(u, v, w, h)); if (i < nx && j < ny) { const a = o + j * (nx + 1) + i; idx.push(a, a + 1, a + nx + 1, a + 1, a + nx + 2, a + nx + 1); } } };
     sheet1(GOAL * 2, H, (a, b) => [a - GOAL, b, z0 + s * D], [0, 0, s]); sheet1(GOAL * 2, D, (a, b) => [a - GOAL, H, z0 + s * b], [0, 1, 0]); for (const x of [-1, 1]) sheet1(D, H, (a, b) => [x * GOAL, b, z0 + s * a], [x, 0, 0]);
@@ -2321,7 +2331,7 @@ function build() {
     const near = s > 0, m = near ? glossThin : gloss, H = BAR;
     for (const x of [-GOAL, GOAL]) add(new THREE.CylinderGeometry(.09, .09, H, 16), m, x, H / 2, s * L, G, !near);
     add(new THREE.CylinderGeometry(.09, .09, GOAL * 2, 16), m, 0, H, s * L, G, !near).rotation.z = Math.PI / 2;
-    net(H, s, near ? netNear : netFar, G);
+    netting(H, s, near ? netNear : netFar, G);
   }
 
   // ---- Floodlights: a lattice tower with a panel of lamps in every corner ----
@@ -2479,7 +2489,7 @@ function build() {
     for (const s of [-1, 1]) {
       const m = gloss, z = s * L, b = s * (L + NET), H = BAR;
       for (const x of [-GOAL, GOAL]) { add(new THREE.CylinderGeometry(.075, .075, H, 16), m, x, H / 2, z, arena); add(new THREE.CylinderGeometry(.03, .03, H, 8), mat('#c9d1dc'), x, H / 2, b, arena, false); }
-      add(new THREE.CylinderGeometry(.075, .075, GOAL * 2 + .15, 16), m, 0, H, z, arena).rotation.z = Math.PI / 2; net(H, s, netFar, arena);
+      add(new THREE.CylinderGeometry(.075, .075, GOAL * 2 + .15, 16), m, 0, H, z, arena).rotation.z = Math.PI / 2; netting(H, s, netFar, arena);
       for (const x of [-W, W]) { add(new THREE.CylinderGeometry(.025, .025, 1.5, 8), mat('#ffffff'), x, .75, z, arena); add(new THREE.PlaneGeometry(.42, .28), mat('#ffe14d', { side: THREE.DoubleSide }), x + .21, 1.35, z, arena, false); }
     }
     // Stands: near is the TV camera's side. Whichever side the camera is on gets hidden
@@ -3171,7 +3181,7 @@ function build() {
       if (Math.hypot(lx, ly) > .2) { x = lx; y = -ly; padSeen = true; } if (down(12)) y = 1; if (down(13)) y = -1; if (down(14)) x = -1; if (down(15)) x = 1;
       padNow = { pass: down(0) || down(4), shoot: down(1), high: down(2), thru: down(3), run: down(5) || down(7), skill: Math.hypot(rx, ry) > .7, start: down(9) }; if (Object.values(padNow).some(Boolean)) padSeen = true;
       if (padNow.start && !old.start) { if (state === 'playing') pause(); else if (!$('go').disabled && !$('go').hidden) go(); }
-      else if (padNow.pass && !old.pass && state !== 'playing' && !$('go').disabled && !$('go').hidden && isMatch()) go();
+      else if (padNow.pass && !old.pass && state !== 'playing' && !justEnded() && !$('go').disabled && !$('go').hidden && isMatch()) go();
     }
     if (!isMatch()) return;
     screenRight.setFromMatrixColumn(camera.matrixWorld, 0); screenUp.setFromMatrixColumn(camera.matrixWorld, 2).negate(); for (const v of [screenRight, screenUp]) { v.y = 0; v.normalize(); }
@@ -3238,6 +3248,7 @@ function build() {
   function matchTip() {
     if (state !== 'playing' || !(F.phase === 'play' || F.phase === 'dead')) return '';
     const d = F.dead, p = F.me, ours = holder ? holder.side > 0 : ball.to ? ball.to.side > 0 : false, how = padSeen && !touching ? 2 : touching ? 0 : 1;
+    if (F.phase === 'dead' && d && d.ready && d.side > 0 && d.held > .6 && sideSize === 2 && d.by.mate && d.kind !== 'pen' && d.kind !== 'kick') return d.kind === 'throw' ? ['Tap Pass to play on', 'Press E to play on', 'Press A to play on'][how] : ['Tap Pass to play on, or hold Shoot', 'Press E to play on, or hold Space to shoot', 'Press A to play on, or hold B to shoot'][how];
     if (F.phase === 'dead' && d && d.ready && d.side > 0 && d.held > .6) return d.kind === 'pen' ? ['Penalty: hold Shoot, drag to aim, let go', 'Penalty: aim with the arrows, hold Space and let go', 'Penalty: aim with the stick, hold B and let go'][how] : d.kind === 'kick' ? ['Tap Pass to kick off', 'Press E to kick off', 'Press A to kick off'][how] : d.kind === 'throw' ? ['Aim with the stick, then Pass', 'Aim, then press E to throw', 'Aim, then press A to throw'][how] : ['Aim with the stick. Hold Pass for a high ball', 'Aim, then hold E for a high ball', 'Aim, then press X for a high ball'][how];
     if (F.phase === 'play' && holder === p && p.hands === 1) return ['Aim, then Throw it out or Kick it long', 'Aim, then E to throw it out or Space to kick it long', 'Aim, then A to throw it out or B to kick it long'][how];
     if ((knows.n || 0) > 2 || F.half > 1 || !p) return ''; if (F.phase !== 'play') return '';
@@ -3315,7 +3326,7 @@ function build() {
   const clods = Array.from({ length: 48 }, () => ({ x: 0, y: -5, z: 0, t: 0 })), turfBits = new THREE.InstancedMesh(box(.055, .018, .035), mat('#3c7a2e'), 48); turfBits.frustumCulled = false; scene.add(turfBits);
   let last = performance.now(), left = 0, seconds = 0;
   // If this device struggles, things go one step at a time: 1 no glow and a less sharp picture, 2 simple shadows, fewer fans and blades, 3 no blades of grass
-  let rest = 60, pause = 1500, counted = 0, spent = 0, clock = 0, slack = 0, settled = false; const took = [];          // the first moments are always slower: they do not count
+  let rest = 60, leeway = 1500, counted = 0, spent = 0, clock = 0, slack = 0, settled = false; const took = [];          // the first moments are always slower: they do not count
   function quality(n) {
     thrift = n; light = n > 1; bare = n > 2; const map = n ? 1024 : 2048; post?.samples(n || (devicePixelRatio || 1) > 1.5 ? 2 : 4);
     if (sun.shadow.mapSize.x !== map) { sun.shadow.mapSize.set(map, map); sun.shadow.map?.dispose(); sun.shadow.map = null; }
@@ -3325,12 +3336,12 @@ function build() {
   const plain = o => o.traverse(m => { if (m.receiveShadow || m.shaded) { m.shaded = true; m.receiveShadow = !light; } });         // no true shadows on slow devices
   function checkSpeed(ms) {
     if (settled || (state !== 'playing' && state !== 'menu')) return; ms = Math.min(ms, 250);          // one long stop says little
-    if (rest > 0 && pause > 0) { rest--; pause -= ms; return; }
+    if (rest > 0 && leeway > 0) { rest--; leeway -= ms; return; }
     counted++; clock += ms; spent += Math.min(ms, 50); if (counted < 90 && clock < 2500) return;          // judged by 90 pictures, or two and a half seconds of them when they come slowly
     const mean = took[thrift] = spent / counted; counted = spent = clock = 0; if (mean < (thrift > 1 ? 27 : 21.5) + slack) return;
-    if (thrift < 3) { rest = 30; pause = 750; return quality(Math.min(3, thrift + (mean > 44 ? 2 : 1))); }
+    if (thrift < 3) { rest = 30; leeway = 750; return quality(Math.min(3, thrift + (mean > 44 ? 2 : 1))); }
     const held = took.findIndex(t => t < 36); if (slack || mean < 28 || held < 0 || held > 2) { settled = true; return; }
-    slack = 15; rest = 30; pause = 750; quality(held);          // the device holds itself back, to save power. The effects are not the reason
+    slack = 15; rest = 30; leeway = 750; quality(held);          // the device holds itself back, to save power. The effects are not the reason
   }
   function frame(now) {
     checkSpeed(now - last);
@@ -3462,8 +3473,7 @@ addEventListener('keydown', e => {
     const side = aiming();
     if (blue && state === 'playing') { if (side === (e.code === 'Enter' ? -1 : 1)) holder.hold = 0; } // each player has a shoot key
     else if (side === 1) shootNow();
-    else if (mode === 'online') { if (state === 'over' || leaving) go(); }
-    else if (state === 'playing') pause(); else go();
+    else if ((state !== 'playing' || leaving) && !justEnded()) go();                              // a moment too late to shoot: nothing happens. P and Escape pause
   }
 });
 addEventListener('keyup', e => { if (PRESS[e.code]) typed[PRESS[e.code]] = false; if (KEYS[e.code]) (mode === 'duel' && e.code.startsWith('Arrow') ? keys2 : keys)[KEYS[e.code]] = false; });
