@@ -12,7 +12,7 @@
 <style>
 :root{color-scheme:light;--ink:#14213d;--red:#d92332;--blue:#1f5fd0;--sky:#8fd0f5}
 *{box-sizing:border-box;min-width:0}
-html,body{height:100%}
+html,body{height:100%}html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{margin:0;overflow:hidden;background:var(--sky);color:var(--ink);font:500 16px/1.45 Rubik,system-ui,sans-serif}
 canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
 header{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px;pointer-events:none}
@@ -2019,6 +2019,7 @@ function roar() {
 }
 
 // ---- 3D scene ----
+let wide0 = 0, high0 = 0;           // the size of the picture on the screen
 THREE.ColorManagement.legacyMode = false; // work in real light, not screen colours
 let renderer = null;
 try { renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true }); }
@@ -2527,12 +2528,12 @@ function build() {
   function heroCamera(dt) {
     const on = mode === 'hero' && state !== 'menu';
     if (!on) { if (wasHero) { wasHero = false; camera.fov = 45; fit(); } return; }
-    const key = H.phase === 'aim' ? angle + H.n + '/' + H.kicks + '/' + innerWidth + '/' + innerHeight : shot;
+    const key = H.phase === 'aim' ? angle + H.n + '/' + H.kicks + '/' + wide0 + '/' + high0 : shot;
     if (key !== shot) {
-      shot = key; const tall = innerHeight > innerWidth, pts = [[ball.x, 0, ball.z + 1.2], [-GOAL - .4, 0, -L], [GOAL + .4, BAR + .5, -L]];
+      shot = key; const tall = high0 > wide0, pts = [[ball.x, 0, ball.z + 1.2], [-GOAL - .4, 0, -L], [GOAL + .4, BAR + .5, -L]];
       for (const m of H.reds) { const [x, z] = heroSpot(m); pts.push([m.x, 0, m.z + .5], [m.x, 1.9, m.z], [x, 0, z + .5]); }
       const xs = pts.map(p => p[0]), back = Math.max(...pts.map(p => p[2])), mid = (Math.min(...xs) + Math.max(...xs)) / 2, rise = { auto: tall ? .72 : .5, tv: .5, close: .32, high: 1.7, goal: .26, player: .36 }[angle], turn = { tv: .8, close: .8 }[angle] || 0;
-      Object.assign(probe, { fov: tall ? 56 : 42, aspect: innerWidth / innerHeight }); probe.updateProjectionMatrix();
+      Object.assign(probe, { fov: tall ? 56 : Math.atan(lens(42, wide0 / high0)) * 360 / Math.PI, aspect: wide0 / high0 }); probe.updateProjectionMatrix();
       for (let d = 6; d < 60; d += .5) {
         eye.set(mid, d * rise, back + d * .75); aimAt.set(mid, 0, back * .55 - L * .45 + (tall ? 1.5 : 0)); if (turn) { const q = eye.z - aimAt.z; eye.x = mid + Math.sin(turn) * q; eye.z = aimAt.z + Math.cos(turn) * q; } probe.position.copy(eye); probe.lookAt(aimAt); probe.updateMatrixWorld();
         if (pts.every(p => { spot0.set(...p).project(probe); return Math.abs(spot0.x) < .9 && spot0.y < (tall ? .47 : .72) && spot0.y > (tall ? -.5 : -.6); })) break;
@@ -2545,16 +2546,21 @@ function build() {
   }
   const spot0 = new THREE.Vector3(), looking = new THREE.Vector3();
   let view = 20;
+  // A wide screen gets a longer lens from further back. A short lens stretches everything near the left and right edges
+  const lens = (fov, aspect) => { const t = Math.tan(fov * Math.PI / 360); return Math.min(t, Math.max(.62 / aspect, t * .5)); };
   function fit() {
-    const w = innerWidth, h = innerHeight;
+    const w = wide0 = Math.max(1, $('view').clientWidth), h = high0 = Math.max(1, $('view').clientHeight);
     renderer.setPixelRatio(Math.min(devicePixelRatio || 1, light ? 1 : 2)); renderer.setSize(w, h, false);
     camera.aspect = w / h; shot = null;
     const d = view = Math.max(19, (W + .9) / (Math.tan(Math.PI / 8) * camera.aspect)); // whole width always in view
-    camera.position.set(0, d * .64, L * .85 + d * .78);
-    camera.lookAt(0, 0, w > h ? 1 : 0);
+    const t = lens(45, camera.aspect), far = Math.tan(Math.PI / 8) / t, mid = w > h ? 1 : 0; camera.fov = Math.atan(t) * 360 / Math.PI;
+    camera.position.set(0, d * .64 * far, mid + (L * .85 + d * .78 - mid) * far);
+    camera.lookAt(0, 0, mid);
     camera.updateProjectionMatrix();
   }
-  addEventListener('resize', fit); fit();
+  // Phones can still report the old size at the moment they are turned, so the real size is checked on every frame too
+  const refit = () => { const v = $('view'); if (v.clientWidth && (v.clientWidth !== wide0 || v.clientHeight !== high0)) { fit(); return true; } };
+  fit();
 
   const openPlay = () => F.phase === 'play';
   // The middle of the recorded run, joint by joint. Swinging further from it than the recording does makes a sprint
@@ -2687,17 +2693,17 @@ function build() {
 
   const ray = new THREE.Raycaster(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), spot = new THREE.Vector3();
   const inBox = (x, z) => ({ x: clamp(x, -zone.x, zone.x), z: clamp(z, zone.front, zone.back) });
-  const fingers = new Map(), upField = e => { ray.setFromCamera({ x: e.clientX / innerWidth * 2 - 1, y: 1 - e.clientY / innerHeight * 2 }, camera); return !ray.ray.intersectPlane(ground, spot) || spot.z < 0; };
+  const fingers = new Map(), upField = e => { ray.setFromCamera({ x: e.clientX / wide0 * 2 - 1, y: 1 - e.clientY / high0 * 2 }, camera); return !ray.ray.intersectPlane(ground, spot) || spot.z < 0; };
   function point(e) {
     if (isMatch()) return;
     const f = fingers.get(e.pointerId);
     if (e.pointerType === 'mouse') {
-      ray.setFromCamera({ x: e.clientX / innerWidth * 2 - 1, y: 1 - e.clientY / innerHeight * 2 }, camera);
+      ray.setFromCamera({ x: e.clientX / wide0 * 2 - 1, y: 1 - e.clientY / high0 * 2 }, camera);
       if (!ray.ray.intersectPlane(ground, spot)) return;
       if (aiming() !== 1) me.aim = inBox(spot.x, spot.z);        // the keeper runs to the mouse
       else if (spot.z < ball.z - .5) setAim(ball.x + (spot.x - ball.x) * (-L - ball.z) / (spot.z - ball.z)); // aim along the line from the ball
     } else if (f) {                                              // the keeper copies the finger, wherever it is
-      const m = 2 * view * Math.tan(Math.PI / 8) / innerHeight * 1.3, p = f.p, from = p.aim || p, ex = e.clientX - f.x, ey = f.y - e.clientY, [gx, gz] = onGrass(ex, ey);
+      const m = 2 * view * Math.tan(Math.PI / 8) / high0 * 1.3, p = f.p, from = p.aim || p, ex = e.clientX - f.x, ey = f.y - e.clientY, [gx, gz] = onGrass(ex, ey);
       if (aiming() === p.side) {                                 // sideways aims, pulling back looks for a pass back
         setAim(aimX + gx * m); f.on = holder; hover = null;
         f.pull = (f.pull || 0) + gz * p.side;
@@ -2710,9 +2716,9 @@ function build() {
   }
   // The teammate under the mouse or finger, if any
   function under(e) {
-    let best = null, d0 = Math.max(34, innerHeight * .055);
+    let best = null, d0 = Math.max(34, high0 * .055);
     if (aiming() && !drill()) for (const m of [...pals(holder), ...(holder.mate ? [holder.side > 0 ? me : cpu] : [])]) {
-      const q = spot.set(m.x, .9, m.z).project(camera), d = Math.hypot((q.x + 1) / 2 * innerWidth - e.clientX, ((1 - q.y) / 2 * innerHeight - e.clientY) * .7);
+      const q = spot.set(m.x, .9, m.z).project(camera), d = Math.hypot((q.x + 1) / 2 * wide0 - e.clientX, ((1 - q.y) / 2 * high0 - e.clientY) * .7);
       if (d < d0) { d0 = d; best = m; }
     }
     return best;
@@ -2721,7 +2727,7 @@ function build() {
   const face = new THREE.Plane(new THREE.Vector3(0, 0, 1), L);
   let ink = null;                                                // { pts, goal, sx, sy, far }
   function draw(e) {
-    ray.setFromCamera({ x: e.clientX / innerWidth * 2 - 1, y: 1 - e.clientY / innerHeight * 2 }, camera);
+    ray.setFromCamera({ x: e.clientX / wide0 * 2 - 1, y: 1 - e.clientY / high0 * 2 }, camera);
     const grass = ray.ray.intersectPlane(ground, spot), g = grass && spot.z > -L ? { x: spot.x, z: spot.z } : null;
     ink.goal = null;
     if (g) { const q = ink.pts[ink.pts.length - 1]; if (!q || Math.hypot(q.x - g.x, q.z - g.z) > .15) ink.pts.push(g); }
@@ -2731,9 +2737,9 @@ function build() {
     H.redraw();
   }
   function tap(e) {                                              // no drawing: a straight kick to whatever was tapped
-    let best = null, d0 = Math.max(40, innerHeight * .06);
+    let best = null, d0 = Math.max(40, high0 * .06);
     for (const m of H.reds) if (m !== holder) for (const [x, z] of [[m.x, m.z], heroSpot(m)]) {
-      const q = spot.set(x, .8, z).project(camera), d = Math.hypot((q.x + 1) / 2 * innerWidth - e.clientX, (1 - q.y) / 2 * innerHeight - e.clientY);
+      const q = spot.set(x, .8, z).project(camera), d = Math.hypot((q.x + 1) / 2 * wide0 - e.clientX, (1 - q.y) / 2 * high0 - e.clientY);
       if (d < d0) { d0 = d; best = m; }
     }
     return best ? heroTo(best) : heroPlan(ink.pts.slice(-1), ink.goal);
@@ -2753,7 +2759,7 @@ function build() {
     if (mode === 'hero') { if (heroOn() && !ink) { ink = { id: e.pointerId, pts: [], goal: null, sx: e.clientX, sy: e.clientY, far: 0 }; H.pick = null; draw(e); } return; }
     if (isMatch()) return;
     if (touching) {
-      const p = mode === 'duel' && (angled ? upField(e) : e.clientY < innerHeight * .45) ? cpu : me; // two players share the screen
+      const p = mode === 'duel' && (angled ? upField(e) : e.clientY < high0 * .45) ? cpu : me; // two players share the screen
       fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, ay: e.clientY, p, on: aiming() === p.side ? holder : null }); p.aim = { x: p.x, z: p.z };
     }
     const to = !touching && under(e) === me && !away ? null : under(e); point(e);
@@ -2778,13 +2784,13 @@ function build() {
     park.visible = !on; arena.visible = on; fans.material.uniforms.uEnd.value = on ? L + 3 : 17; const zoom = .4 + .6 * W / 13;
     if (!on) { if (wasMatch) { wasMatch = false; camera.fov = 45; sun.position.set(-11, 22, 8.5); sun.target.position.set(0, 0, 0); fit(); } return; }
     wasMatch = true;
-    const tall = innerWidth < innerHeight, live = state === 'playing' || state === 'paused', d = F.dead; let fov, key;
+    const tall = wide0 < high0, live = state === 'playing' || state === 'paused', d = F.dead; let fov, key;
     const lead = holder ? .35 : .22, x = ball.x + clamp(ball.vx * lead, -3, 3), z = ball.z + clamp(ball.vz * lead, -4.5, 4.5);
     if (live && F.phase === 'goal' && F.wait < 2.4) { const h = F.hero; key = 'joy'; wantTo.set(h.x, 1.25, h.z); wantAt.set(Math.sign(F.cornerX || 1) * (W - .6), 2, -h.side * (L + 2.4)); fov = tall ? 48 : 30; }
     else if (live && F.phase === 'replay') { const s = F.kickSide, e = F.replays % 2; key = 'replay' + F.replays; wantTo.set(ball.x, Math.max(.7, ball.y * .8), ball.z); if (e) wantAt.set(W * .5, 6.5, s * (L + 4.2)); else wantAt.set(W - .5, 2.3, s * (L - 11)); fov = tall ? 50 : 32; }
     else if (live && F.phase === 'dead' && d && d.kind === 'pen' && d.t > .7) { key = 'pen'; wantAt.set(1.5, 2.9, d.z + d.side * 6.2); wantTo.set(.2, .7, -d.side * L); fov = tall ? 58 : 40; }
     else if (angle !== 'auto') {
-      key = angle; const wide = innerWidth / innerHeight, q = clamp(z, 6 - L, L - 6), me1 = F.me || me;
+      key = angle; const wide = wide0 / high0, q = clamp(z, 6 - L, L - 6), me1 = F.me || me;
       if (angle === 'tv') { const s = clamp(x * .42, -5, 4.4); wantAt.set(s * W / 13 + 21.5 * zoom, 11.6 * zoom, q * .94); wantTo.set(s * W / 13 - 2.6 * zoom, 0, q); fov = tall ? 58 : clamp(50 / wide, 27, 40); }
       else if (angle === 'close') { const s = clamp(x * .75, -8, 8); wantAt.set(s + 13.5, 6.2, q * .97); wantTo.set(s - .8, .3, q); fov = tall ? 56 : clamp(52 / wide, 27, 42); }
       else if (angle === 'high') { const need = tall ? Math.max((L + 2) / 40, (W + 1.5) / 40 / wide) : Math.max((W + 2) / 40, (L + 2) / 40 / wide); if (tall) { wantAt.set(0, 40, 9); wantTo.set(0, 0, .5); } else { wantAt.set(9, 40, 0); wantTo.set(.5, 0, 0); } fov = Math.atan(need) * 360 / Math.PI; }
@@ -2792,7 +2798,7 @@ function build() {
       else { const behind = clamp(ball.z - me1.z + 1, 0, 9), slide = clamp((ball.x - me1.x) * .35, -4, 4); wantAt.set(me1.x * .96 - slide * .25, 3.5 + behind * .32, me1.z + 6.4 + behind); wantTo.set(me1.x * .96 + slide, tall ? .9 : -.5, me1.z - 6 + behind * .5); fov = tall ? 66 : 50; }
     }
     else if (tall) { key = 'tall'; const q = clamp(z, 4 - L, L - 6); wantAt.set(x * .72, 17 * zoom, q + 17.5 * zoom); wantTo.set(x * .72, 0, q + 2.2); fov = 47; }
-    else { key = 'tv'; const wide = innerWidth / innerHeight, q = clamp(z, 6 - L, L - 6); const s = clamp(x * .42, -5, 4.4); wantAt.set(s * W / 13 + 21.5 * zoom, 11.6 * zoom, q * .94); wantTo.set(s * W / 13 - 2.6 * zoom, 0, q); fov = clamp(50 / wide, 27, 40); }
+    else { key = 'tv'; const wide = wide0 / high0, q = clamp(z, 6 - L, L - 6); const s = clamp(x * .42, -5, 4.4); wantAt.set(s * W / 13 + 21.5 * zoom, 11.6 * zoom, q * .94); wantTo.set(s * W / 13 - 2.6 * zoom, 0, q); fov = clamp(50 / wide, 27, 40); }
     if (!live) { key = 'menu'; const a = calm.matches ? 0 : Math.sin(seconds * .12) * 6; wantAt.set(tall ? 6 : 17 * zoom, 7.5, tall ? 24 * zoom : a + 4); wantTo.set(0, tall ? -3 : -1.5, tall ? -4 : a * .4); fov = tall ? 52 : 40; }
     const cut = key !== cam.key || calm.matches; cam.key = key; const k = cut ? 1 : 1 - Math.exp(-dt * (key === 'player' ? 5 : key === 'tv' || key === 'tall' || key === angle ? 3.4 : key === 'joy' ? 5 : 7));
     cam.at.lerp(wantAt, k); cam.to.lerp(wantTo, k); camera.position.copy(cam.at); camera.lookAt(cam.to);
@@ -2807,12 +2813,13 @@ function build() {
   function pickedCamera(dt) {
     const on = angle !== 'auto' && !isMatch() && mode !== 'hero' && state !== 'menu', from = angled;
     if (on) {
-      const tall = innerWidth < innerHeight, wide = innerWidth / innerHeight, half = Math.tan(Math.PI / 8), who = angle === 'player' && mode === 'duel' ? 'goal' : angle, mine1 = aiming() === 1 && holder || me; let fov = 45, d;
+      const tall = wide0 < high0, wide = wide0 / high0, half = Math.tan(Math.PI / 8), who = angle === 'player' && mode === 'duel' ? 'goal' : angle, mine1 = aiming() === 1 && holder || me; let fov = 45, d;
       if (who === 'tv') { d = clamp((L + 1.6) / (half * wide), 17, 25); const q = clamp(ball.z, -L, L) * clamp(1 - d * half * wide / (L + 1.6), 0, 1); wantAt.set(d * .88, d * .5, q); wantTo.set(-.3, 0, q); fov = tall ? 54 : 45; }
       else if (who === 'close') { const q = clamp(ball.z + clamp(ball.vz * .12, -2, 2), 5 - L, L - 5); wantAt.set(ball.x * .4 + 11.5, 5.6, q * .96); wantTo.set(ball.x * .4 - .8, .3, q); fov = tall ? 64 : 44; }
       else if (who === 'high') { const D = Math.max(tall ? (L + 1.5) / half : (W + 1.2) / half, (tall ? W + 1 : L + 1.5) / half / wide); if (tall) { wantAt.set(0, D, D * .16); wantTo.set(0, 0, 0); } else { wantAt.set(D * .16, D, 0); wantTo.set(0, 0, 0); } }
       else if (who === 'goal') { wantAt.set(ball.x * .15, 5.2, L + 7.2); wantTo.set(ball.x * .3, .2, 1); fov = tall ? 66 : 42; }
       else { wantAt.set(mine1.x * .92, 3.7, mine1.z + 6); wantTo.set(mine1.x * .7, .7, mine1.z - 7); fov = tall ? 68 : 50; }
+      if (!tall && (who === 'tv' || who === 'high' || who === 'close')) { const t = lens(fov, wide); wantAt.sub(wantTo).multiplyScalar(Math.tan(fov * Math.PI / 360) / t).add(wantTo); fov = Math.atan(t) * 360 / Math.PI; }
       const cut = !angled || angled !== who || calm.matches, k = cut ? 1 : 1 - Math.exp(-dt * 4.5); angled = who; seen.lerp(wantAt, k); seenTo.lerp(wantTo, k); camera.position.copy(seen); camera.lookAt(seenTo);
       if (Math.abs(camera.fov - fov) > .01) { camera.fov = fov; camera.updateProjectionMatrix(); } camera.updateMatrixWorld(); view = seen.distanceTo(seenTo) * Math.tan(fov * Math.PI / 360) / half;
     } else if (angled) { angled = false; if (!isMatch() && !(mode === 'hero' && state !== 'menu')) { camera.fov = 45; fit(); } }
@@ -2846,8 +2853,8 @@ function build() {
     touching = true; const b = e.target.closest('button'); e.preventDefault(); wakeSound();
     if (b) { b.setPointerCapture(e.pointerId); const k = b.dataset.b; thumb[k] = true; b.classList.add('on'); if (k === 'shoot') { shotStick.id = e.pointerId; shotStick.sx = e.clientX; shotStick.sy = e.clientY; shotStick.x = shotStick.y = 0; } return; }
     if (F.phase === 'replay' || F.phase === 'break') { F.skip = true; return; }
-    if (stick.id !== null || e.clientX > innerWidth * .55) return;
-    $('sticks').setPointerCapture(e.pointerId); stick.id = e.pointerId; stick.x = stick.y = 0; stick.bx = clamp(e.clientX, 70, innerWidth); stick.by = clamp(e.clientY, 0, innerHeight - 70);
+    if (stick.id !== null || e.clientX > wide0 * .55) return;
+    $('sticks').setPointerCapture(e.pointerId); stick.id = e.pointerId; stick.x = stick.y = 0; stick.bx = clamp(e.clientX, 70, wide0); stick.by = clamp(e.clientY, 0, high0 - 70);
     Object.assign($('stick').style, { left: stick.bx + 'px', top: stick.by + 'px', bottom: 'auto' });
   });
   $('sticks').addEventListener('pointermove', e => {
@@ -2874,7 +2881,7 @@ function build() {
       arrow.position.set(p.x, 2.42 + (p.leap > 0 ? .3 : 0) + Math.sin(seconds * 5) * .04, p.z); arrow.rotation.y = seconds * 2; mark.visible = true; mark.position.set(p.x, .05, p.z); mark.scale.setScalar(.8);
       const push = Math.hypot(pad.x, pad.z); if (holder === p && !p.stun) { const to = aimPal(p, push > .15 ? pad.x : 0, push > .15 ? pad.z : 0); if (to && to.mate) { target.visible = true; target.position.set(to.x, .04, to.z); } }
       const power = F.power > 0; $('power').hidden = !power;
-      if (power) { over.set(p.x, 2.75, p.z).project(camera); $('power').style.transform = 'translate(' + ((over.x + 1) / 2 * innerWidth - 45) + 'px,' + ((1 - over.y) / 2 * innerHeight - 12) + 'px)'; const f = $('power').firstChild; f.style.width = F.power * 100 + '%'; f.style.background = F.power > .88 ? '#e5202f' : F.power > .6 ? '#ff9a2e' : '#5fd35a'; }
+      if (power) { over.set(p.x, 2.75, p.z).project(camera); $('power').style.transform = 'translate(' + ((over.x + 1) / 2 * wide0 - 45) + 'px,' + ((1 - over.y) / 2 * high0 - 12) + 'px)'; const f = $('power').firstChild; f.style.width = F.power * 100 + '%'; f.style.background = F.power > .88 ? '#e5202f' : F.power > .6 ? '#ff9a2e' : '#5fd35a'; }
     } else $('power').hidden = true;
     const ours = holder ? holder.side > 0 : ball.to ? ball.to.side > 0 : F.phase === 'dead' && F.dead ? F.dead.side > 0 : false;
     if (touching) for (const b of $('sticks').querySelectorAll('button')) { const w = letters[b.dataset.b][holder === p && p.hands === 1 ? 2 : ours ? 0 : 1], s = b.querySelector('span'); if (s.textContent !== w) { s.textContent = w; b.style.visibility = w ? '' : 'hidden'; } }
@@ -2882,7 +2889,7 @@ function build() {
     if ((tick += dt) > .05 && open) {
       tick = 0; const f = holder && holder.side < 0 ? holder : nearest(sideMen(-1), ball);
       [[p, 'who1'], [f, 'who2']].forEach(([m, id]) => { if (!m) return; const [b, i] = $(id).children, t = (m.mate ? [5, 8, 9, 10, 4, 6, 7, 11][mates.indexOf(m)] + ' ' : '1 ') + nameOf(m); if (b.textContent !== t) b.textContent = t; i.firstChild.style.width = m.st * 100 + '%'; $(id).style.borderColor = colorOf(m.side); });
-      const w = radar.canvas.width, h = radar.canvas.height, tall = innerWidth < innerHeight, X = (x, z) => tall ? w / 2 + x / (W + 1) * w / 2 : w / 2 - z / (L + 1) * w / 2, Y = (x, z) => tall ? h / 2 + z / (L + 1) * h / 2 : h / 2 + x / (W + 1) * h / 2;
+      const w = radar.canvas.width, h = radar.canvas.height, tall = wide0 < high0, X = (x, z) => tall ? w / 2 + x / (W + 1) * w / 2 : w / 2 - z / (L + 1) * w / 2, Y = (x, z) => tall ? h / 2 + z / (L + 1) * h / 2 : h / 2 + x / (W + 1) * h / 2;
       if (tall !== radar.tall) { radar.tall = tall; radar.canvas.width = tall ? 150 : 240; radar.canvas.height = tall ? 230 : 156; $('hud').className = tall ? 'tall' : ''; }
       radar.clearRect(0, 0, w, h); radar.strokeStyle = '#ffffff99'; radar.lineWidth = 2; radar.strokeRect(Math.min(X(-W, L), X(W, -L)), Math.min(Y(-W, -L), Y(W, L)), Math.abs(X(-W, L) - X(W, -L)), Math.abs(Y(-W, -L) - Y(W, L))); radar.beginPath(); radar.moveTo(X(-W, 0), Y(-W, 0)); radar.lineTo(X(W, 0), Y(W, 0)); radar.stroke();
       const dot = (m, r, c, edge) => { radar.beginPath(); radar.arc(X(m.x, m.z), Y(m.x, m.z), r, 0, 7); radar.fillStyle = c; radar.fill(); if (edge) { radar.lineWidth = 3; radar.strokeStyle = edge; radar.stroke(); } };
@@ -2923,7 +2930,7 @@ function build() {
   }
   function frame(now) {
     checkSpeed(now - last);
-    const dt = Math.min((now - last) / 1000, .1); last = now;
+    const dt = Math.min((now - last) / 1000, .1); last = now; if (refit()) { cam.key = ''; if (angled) angled = 'new'; }
     readControls(); const live = state === 'playing';
     if (live) { left += dt; while (left >= 1 / 120 && state === 'playing') { step(1 / 120); left -= 1 / 120; } }
     heroCamera(dt); matchCamera(dt); pickedCamera(dt);              // also while paused, so that you can see what you pick
