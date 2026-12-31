@@ -169,7 +169,10 @@ const RACE_TIME = 180, RACE_TRIES = 3; // Hero online: seconds for all five leve
 const PEN_SPEED = 22;            // Penalties online: how hard both of you shoot
 const LATE_REACH = 3;            // how much further a friend's keeper reaches, in metres for each second of delay
 const RUN = 11;                  // how fast you run with the keys
-const DASH = 17;                 // the fastest you can run with a mouse or finger
+const DASH = 23;                 // the fastest you can run with a mouse or finger
+const FOLLOW = 34;               // how tightly you stick to the mouse or finger
+const FINGER = 1.35;             // how far you move on the screen for each bit your finger moves
+const KICK_RUN = 17;             // running faster than this does not make a kick harder
 const PASS = 17;                 // touches softer than this go to a teammate, harder ones are shots
 const MATE_SHOT = 33;            // how hard your teammates shoot
 const LOCK = 14;                 // how tightly a pass sticks to the player it is for. 0 turns this off
@@ -180,6 +183,7 @@ const DRIBBLE = 3.4;             // how fast your players run with the ball
 const RESHAPE = 25;              // seconds before a team changes its formation
 const GRAVITY = 16, BOUNCE = .74, TOP_SPEED = 44;
 const MY_POWER = 1.3;            // extra speed on your own shots
+const SOLO_POWER = 2.1;          // one against one: extra speed on everybody's kicks
 // How good the computer is, from level 1 to level 9. Each list is for levels 1, 3, 5, 7 and 9; the levels in between are worked out.
 const SKILLS = {
   speed: [1.4, 1.9, 2.7, 4.2, 5.9],     // the keeper: how fast it moves,
@@ -193,7 +197,7 @@ const SKILLS = {
   tackle: [2.4, 1.8, 1.2, .75, .38],     // seconds beside you to win the ball,
   press: [0, -.1, -.25, -.45, -.6],     // and how far to the goal side they challenge
   shot: [11, 13, 16, 19, 22],       // attackers: how hard they shoot,
-  solo: [16, 24, 31, 33.5, 37],           // one against one: how hard it shoots,
+  solo: [6, 8, 10, 12, 14],          // one against one: how fast it runs into the ball,
   corner: [1, 2, 2.8, 3, 3.3],       // and how close to the post it aims
   pass: [.3, .4, .5, .6, .7],           // and how often they pass
   pen: [12, 15, 19, 21.5, 23],            // penalties: how hard they shoot,
@@ -329,7 +333,6 @@ function aimCpu() { cpu.err = (Math.random() * 2 - 1) * skill().miss; }
 
 // Speed up or slow down towards a wanted speed, and stay inside the box.
 function run(p, vx, vz, grip, dt) {
-  if (sideSize === 1 && p === holder && !spare) return;        // alone with the ball: holdBall does the running
   p.vx += clamp(vx - p.vx, -grip * dt, grip * dt);
   p.vz += clamp(vz - p.vz, -grip * dt, grip * dt);
   p.x += p.vx * dt; p.z += p.vz * dt;
@@ -342,24 +345,23 @@ function run(p, vx, vz, grip, dt) {
 function take(p) {
   if (ball.to !== p) p.passes = 0;
   holder = p; ball.to = null; p.held = p.pressed = 0; p.aim = null; owner = p.side; back = false; hover = null; setAim(0); thump(140, .2);
-  p.hold = byHand(p.side) ? AIM_TIME : (.7 + Math.random() * .7) * (sideSize === 1 ? 1.8 : 1); p.fx = 0; p.fz = -p.side;
+  p.hold = byHand(p.side) ? AIM_TIME : (.7 + Math.random() * .7); p.fx = 0; p.fz = -p.side;
 }
 // With the ball: run towards the aim, or turn round when looking for a pass back
 function holdBall(p, dt) {
   p.hold -= dt; p.held += dt;
   const hand = byHand(p.side);
   let vx = 0, vz = 0;
-  const solo = sideSize === 1 && !spare;
-  if ((p.mate || solo) && !drill() && p.held > .15 && p.hold > .2 && !frozen(p.side)) {
+  if (p.mate && !drill() && p.held > .15 && p.hold > .2 && !frozen(p.side)) {
     const goalX = hand ? aimX : p.x * .6, dx = goalX - p.x, dz = (back && hand ? 1 : -1) * p.side * L - p.z, n = Math.hypot(dx, dz) || 1;
-    const go = (hand ? DRIBBLE : sideSize === 1 ? skill().track : Math.min(DRIBBLE, skill().speed + .2)) * (back && hand ? .5 : 1);
+    const go = (hand ? DRIBBLE : Math.min(DRIBBLE, skill().speed + .2)) * (back && hand ? .5 : 1);
     vx = dx / n * go; vz = dz / n * go;
-    if (p.z * p.side < (solo ? 1.4 : .6 - BOX.front) && vz * p.side < 0) vz = 0; // stop at the edge of their box, or at halfway when alone
+    if (p.z * p.side < .6 - BOX.front && vz * p.side < 0) vz = 0; // stop at the edge of their box
     if (p.z * p.side > BOX.front - 1 && vz * p.side > 0) vz = 0;
   }
   const soft = 1 - Math.exp(-dt * 9);
   p.vx += (vx - p.vx) * soft; p.vz += (vz - p.vz) * soft; p.x += p.vx * dt; p.z += p.vz * dt;
-  if (p.mate || solo) p.x = clamp(p.x, .8 - W, W - .8);
+  if (p.mate) p.x = clamp(p.x, .8 - W, W - .8);
   const v = Math.hypot(p.vx, p.vz);                          // the ball rolls just ahead of the feet
   if (v > .8) { p.fx += (p.vx / v - p.fx) * soft; p.fz += (p.vz / v - p.fz) * soft; }
   const push = R + .24 + (v > .8 ? .12 + Math.sin(p.held * 9) * .1 : 0);
@@ -505,8 +507,8 @@ function moveMates(dt) {
 function shoot(p) {
   const foe = p.side > 0 ? cpu : me, strong = p.side > 0 || pvp();
   const way = Math.random() < .4 ? Math.sign(Math.random() - .5) : foe.x > 0 ? -1 : 1; // the computer mostly aims away from the keeper
-  const dx = (byHand(p.side) ? aimX : way * (sideSize === 1 ? (skill().corner + Math.random() * (3.5 - skill().corner)) * SOLO_GOAL : 1.7 + Math.random() * 1.9)) - ball.x, dz = -p.side * L - ball.z, d = Math.hypot(dx, dz);
-  const v = (strong ? MATE_SHOT : sideSize === 1 ? skill().solo : skill().shot) * (has('fire', p.side) ? 1.35 : 1);
+  const dx = (byHand(p.side) ? aimX : way * (1.7 + Math.random() * 1.9)) - ball.x, dz = -p.side * L - ball.z, d = Math.hypot(dx, dz);
+  const v = (strong ? MATE_SHOT : skill().shot) * (has('fire', p.side) ? 1.35 : 1);
   ball.vx = dx / d * v; ball.vz = dz / d * v; ball.vy = 1.5 + Math.random() * 2.5;
   holder = null; ball.to = null; p.rest = 1; p.kick = 1; owner = p.side; thump(190, .6);
   if (p.side > 0) aimCpu();
@@ -523,9 +525,9 @@ const moveHuman = (p, k, dt) => {
   if (aiming() === p.side) { setAim(aimX + kx * 6 * dt); run(p, 0, 0, 75, dt); return; } // the controls aim instead
   if (kx || kz) { p.aim = null; const n = RUN / Math.hypot(kx, kz); run(p, kx * n, kz * n, 75, dt); }
   else if (p.aim) {
-    const vx = (p.aim.x - p.x) * 18, vz = (p.aim.z - p.z) * 18;
+    const vx = (p.aim.x - p.x) * FOLLOW, vz = (p.aim.z - p.z) * FOLLOW;
     const n = Math.min(1, DASH / (Math.hypot(vx, vz) || 1));
-    run(p, vx * n, vz * n, 220, dt);
+    run(p, vx * n, vz * n, 480, dt);
   } else run(p, 0, 0, 75, dt);
 };
 function moveMe(dt) { moveHuman(me, keys, dt); }
@@ -538,17 +540,19 @@ function moveCpu(dt) {
   if (spare && danger(spare.ball) < danger(ball)) swap();
   const lv = skill(), ahead = ball.z - cpu.z;
   let tx = clamp(ball.x * lv.angle, -1.8, 1.8), tz = 1.4 - L, dash = lv.speed, side = lv.speed;
-  if (sideSize === 1 && !holder && timer <= 0 && ball.z < .7 && Math.hypot(ball.vx, ball.vz) < 13 && (ball.z < -4 || Math.hypot(ball.x - cpu.x, ahead) < Math.hypot(ball.x - me.x, ball.z - me.z) + 1)) { // alone: go and get a loose ball, unless you will be there first
-    const wide = ball.x + ball.vx * .2 + cpu.err * .12, far = Math.hypot(ball.x - cpu.x, ahead), quick = lv.track + 1.2;
-    if (ahead < .5) { tx = wide + (Math.abs(wide - cpu.x) < 1.1 ? (cpu.x > wide ? 1.3 : -1.3) : 0); tz = ball.z - 1.6; } // get behind it first
-    else { tx = wide; tz = Math.abs(wide - cpu.x) < .9 || ahead > 2.5 ? ball.z : ball.z - 1.5; }
-    const go = far < 1.7 && ahead > .5 ? clamp(lv.power, 2.5, 5) : quick;
-    return run(cpu, clamp((tx - cpu.x) * 10, -quick, quick), clamp((tz - cpu.z) * 10, -go, go), 60, dt);
+  if (sideSize === 1 && timer <= 0 && ball.z < .7 && Math.hypot(ball.vx, ball.vz) < 13 && (ball.z < -4 || Math.hypot(ball.x - cpu.x, ahead) < Math.hypot(ball.x - me.x, ball.z - me.z) + 1)) { // alone: go and get a loose ball, unless you will be there first
+    const quick = lv.track + 1.2, soon = ball.x + ball.vx * .15, slope = ((cpu.spot || 0) - ball.x) / (L - ball.z);
+    if (Math.hypot(ball.x - cpu.x, ahead) > 2.6) cpu.spot = (Math.random() < .3 ? 1 : -1) * Math.sign(me.x || 1) * lv.corner * SOLO_GOAL;   // a corner, mostly away from you
+    const line = clamp(soon - clamp(slope / .42, -.9, .9) * cpu.arms * sizeOf(cpu) + cpu.err * .12, -zone.x, zone.x);        // hit off the middle of the body it flies off to the side
+    if (ahead < .5) { tx = soon + (Math.abs(soon - cpu.x) < 1.1 ? (cpu.x > soon ? 1.3 : -1.3) : 0); tz = ball.z - 1.8; }     // get behind it first
+    else if (ahead < 2.6 && Math.abs(line - cpu.x) < .3 || ahead < 1) return run(cpu, clamp((line - cpu.x) * 12, -quick, quick), lv.solo, 90, dt);        // and run right through it
+    else { tx = line; tz = ball.z - 1.8; }
+    return run(cpu, clamp((tx - cpu.x) * 10, -quick, quick), clamp((tz - cpu.z) * 10, -quick, quick), 60, dt);
   }
   if (ball.vz < -.5 || ball.z < -7) {
     const near = clamp((ball.z + L) / 8, .25, 1);  // judges better as the ball gets close
     tx = ball.x + cpu.err * near;
-    if (ball.vz < -14) { side = lv.save * (sideSize === 1 ? 1.7 : 1); tx = ball.x + ball.vx / -ball.vz * (ball.z - cpu.z) * .8 + cpu.err * near; } // a shot: go where it is heading
+    if (ball.vz < -14) { side = lv.save; tx = ball.x + ball.vx / -ball.vz * (ball.z - cpu.z) * .8 + cpu.err * near; } // a shot: go where it is heading
     if (ahead < -.1) tz = -BOX.back;                 // ball got behind: hurry back
     else if (ball.z < 1.5 - BOX.front && ahead < 1.2 + Math.max(0, -ball.vz) * .22 && Math.abs(ball.x - cpu.x) < 1.6) { tz = 0; dash = lv.power; }
   }
@@ -575,7 +579,7 @@ function touch(p) {
     nx += clamp(off / arms, -1, 1) * .42;
     d = Math.hypot(nx, nz); nx /= d; nz /= d;
   }
-  const rx = ball.vx - p.vx, rz = ball.vz - p.vz, into = -(rx * nx + rz * nz);
+  const most = Math.min(1, KICK_RUN / (Math.hypot(p.vx, p.vz) || 1)), rx = ball.vx - p.vx * most, rz = ball.vz - p.vz * most, into = -(rx * nx + rz * nz);
   if (into <= 0) return;
   ball.to = null;
   const spring = p.mate ? 1.3 : 1.65;                // a block by an outfield player takes the pace off the ball
@@ -584,16 +588,15 @@ function touch(p) {
   ball.vx -= -nz * drag; ball.vz -= nx * drag;
   owner = p.side;
   const v = Math.hypot(ball.vx, ball.vz);
-  if (front && v < PASS && sideSize === 1) { if (!spare) return take(p); } // nobody to pass to: keep the ball
-  else if (front && v < PASS) {                      // a soft touch is a pass to a teammate on that side
+  if (front && v < PASS && sideSize > 1) {                      // a soft touch is a pass to a teammate on that side
     const lean = Math.sign(off || .1) * 3.4, far = m => Math.abs(m.x - lean) + (m.z * p.side < 0 ? 6 : 0); // someone in your own half
     const to = men.filter(m => m.side === p.side && (!spare || m.half > 0 === ball.id > 0)).sort((a, b) => far(a) - far(b))[0];
     ball.to = to; to.passes = 0; ball.sentTo = null;
     const dx = to.x - ball.x, dz = to.z - ball.z, n = Math.hypot(dx, dz), pace = clamp(v, 11, 15.5);
     ball.vx = dx / n * pace; ball.vz = dz / n * pace;
   }
-  if (front && v >= PASS) {
-    const boost = (p === me || pvp() ? MY_POWER : 1) * (has('fire', p.side) ? 1.35 : 1);
+  if (front && (v >= PASS || sideSize === 1)) {      // one against one every touch counts, and a harder one a bit more
+    const boost = 1 + ((sideSize === 1 ? SOLO_POWER : p === me || pvp() ? MY_POWER : 1) * (has('fire', p.side) ? 1.35 : 1) - 1) * Math.min(1, v / PASS);
     ball.vx *= boost; ball.vz *= boost;
   }
   if (into > 2) {
@@ -722,7 +725,7 @@ function guestStep(dt) {
     for (const k of ['x', 'z']) { const v = 'v' + k; o[k] += (p[k] + (q[k] - p[k]) * w + p[v] * late - o[k]) * soft; o[v] = p[v] + (q[v] - p[v]) * w; }
     return w;
   };
-  if (sideSize === 1 && holder === me && !spare || frozen(1)) put(me, a.g.you, b.g.you, 1 - Math.exp(-dt * 14));     // the host runs with the ball for you, and knows where you were frozen
+  if (frozen(1)) put(me, a.g.you, b.g.you, 1 - Math.exp(-dt * 14));     // the host knows where you were frozen
   put(cpu, a.g.men[0], b.g.men[0]); mates.forEach((m, i) => put(m, a.g.men[i + 1], b.g.men[i + 1]));
   for (const [o, p, q] of [[first, a.g.ball, b.g.ball], [second, a.g.ball2, b.g.ball2]]) if (p && q) { const w = put(o, p, q); o.y = p.y + (q.y - p.y) * w; o.vy = p.vy; }
   if (holder) holder.held += dt;
@@ -1125,7 +1128,9 @@ function step(dt) {
       if (!(Math.hypot(ball.x - ball.ax, ball.z - ball.az) < 2.5)) { ball.ax = ball.x; ball.az = ball.z; ball.trapped = 0; }
       else if ((ball.trapped += dt) > 1.5) {
         const by = m => Math.hypot(m.x - ball.x, m.z - ball.z), m = [me, cpu, ...men].filter(m => !spare || !m.mate || m.half > 0 === ball.id > 0).sort((a, b) => by(a) - by(b))[0];
-        ball.trapped = 0; if (by(m) < 2.5 && !frozen(m.side)) take(m);
+        ball.trapped = 0;
+        if (sideSize === 1) { if (Math.abs(ball.z) > L - 1.6) { const n = Math.hypot(ball.x, ball.z) / 9; ball.vx = -ball.x / n; ball.vz = -ball.z / n; ball.vy = 3; } }   // nobody can get behind it there: it bounces back into play
+        else if (by(m) < 2.5 && !frozen(m.side)) take(m);
       }
       // If the ball gets stuck, drop a new one in the middle.
       idle = Math.hypot(ball.vx, ball.vz) < 1 ? idle + dt : 0;
@@ -1808,8 +1813,8 @@ const ONLINE = {
 const gameName = game => $('games').querySelector('[data-g=' + game + ']').textContent;
 // One against one plays differently, so it has its own words
 const ABOUT1 = {
-  classic: 'Run anywhere in your half. Run fast into the ball to shoot. Touch it gently to keep it, then aim and shoot. First to ' + GOALS_TO_WIN + ' goals wins.',
-  duel: 'Red: WASD or mouse, Space or click to shoot. Blue: arrow keys, Enter to shoot. On a phone, blue plays on the top half of the screen. Run anywhere in your half.'
+  classic: 'Run anywhere in your half. Run into the ball to kick it: the faster you run, the harder it flies. Hit it with your left or right side to send it that way. First to ' + GOALS_TO_WIN + ' goals wins.',
+  duel: 'Run into the ball to kick it: the faster you run, the harder it flies. Red: WASD or mouse. Blue: arrow keys. On a phone, blue plays on the top half of the screen. Run anywhere in your half.'
 };
 function showScore() {
   $('us').textContent = mode === 'hero' && !linked() ? starCount() : us; $('them').textContent = them;
@@ -3000,6 +3005,7 @@ function build() {
     }
     return null;
   }
+  const atHome = p => sideSize > 1 || p.z * p.side > L - 5;       // in 1v1 you only look like a keeper near your own goal
   function pose(k, p, dt, i) {
     const v = Math.hypot(p.vx, p.vz), front = -p.vz * p.side, side = p.vx * p.side; // as the player sees it
     const soft = r => 1 - Math.exp(-dt * r), ease = soft(12);
@@ -3008,7 +3014,7 @@ function build() {
     k.amp += ((v > .3 ? clamp(.3 + v / 7, 0, 1) : 0) - k.amp) * ease; k.side += (clamp(side / 8, -1, 1) - k.side) * ease;
     const dx = ball.x - p.x, dz = ball.z - p.z, face = p.hands === 1 && p.fz ? Math.atan2(-p.fx * p.side, -p.fz * p.side) : p.side > 0 ? Math.atan2(-dx, -dz) : Math.atan2(dx, dz);
     const run = Math.atan2(-side, front), look = clamp(face, -.6, .6);
-    if (keep) k.turn += ((joy && v < 1 ? Math.sin(now * 1.3) * .8 : look + (clamp(Math.atan2(-side, Math.max(front, .8)), -1.3, 1.3) - look) * sprint * (1 - .85 * smooth((Math.abs(side) / (v || 1) - .5) / .3))) * (k.fly ? 0 : 1) - k.turn) * (k.fly ? soft(22) : ease); // a keeper always faces up the pitch
+    if (keep) k.turn += ((joy && v < 1 ? Math.sin(now * 1.3) * .8 : look + (clamp(Math.atan2(-side, Math.max(front, .8)), -1.3, 1.3) - look) * sprint * (1 - .85 * (atHome(p) ? smooth((Math.abs(side) / (v || 1) - .5) / .3) : 0))) * (k.fly ? 0 : 1) - k.turn) * (k.fly ? soft(22) : ease); // a keeper always faces up the pitch
     else {
       // Everyone else turns the way they run. Walking or standing, they turn to the ball, once it is well to one side
       k.pace = v > (k.pace ? 2.1 : 2.9);
@@ -3031,9 +3037,9 @@ function build() {
     p.kick = Math.max(0, p.kick - dt * 3.2); k.kick = p.kick; k.hit += dt;
 
     // Diving saves. A dive starts when a hard shot is about to pass to one side, and at penalties also when you run for a corner
-    let dived = null; const until = -dz * p.side / (ball.vz * p.side), gone = until > .02 && until < .4 && ball.vz * p.side > 13;         // seconds until the ball is level with the keeper
+    const home = atHome(p); let dived = null; const until = -dz * p.side / (ball.vz * p.side), gone = until > .02 && until < .4 && ball.vz * p.side > 13;         // seconds until the ball is level with the keeper
     if (!keep || isMatch() || state !== 'playing' || p === holder && !k.fly) k.fly = null;
-    else if (!k.fly && !holder && !inNet && gone && Math.abs(dz) < 7 && !frozen(p.side) && seconds > (k.flyNext || 0)) {
+    else if (!k.fly && !holder && !inNet && gone && home && Math.abs(dz) < 7 && !frozen(p.side) && seconds > (k.flyNext || 0)) {
       const x = ball.x + ball.vx * until, to = (x - p.x - p.vx * until * .5) * p.side, race = mode === 'pens' && p.side === -shotSide && Math.abs(side) > 3;
       if (race || Math.abs(to) > .7 && Math.abs(to) < 3.4 && Math.abs(x) < goalAt(p.side) + .5) {
         const y = clamp(ball.y + ball.vy * until - GRAVITY / 2 * until * until, R, 2.3);
@@ -3046,7 +3052,7 @@ function build() {
     }
     k.flew = (k.flew || 0) + ((dived ? 1 : 0) - (k.flew || 0)) * soft(dived ? 40 : 16); const down = k.fly ? smooth(k.fly.t / .08) : 0;
     // Going sideways a keeper shuffles: one foot steps out, the other one closes up, and the chest stays towards the ball
-    k.shuffle = (k.shuffle || 0) + ((keep && !dived && !joy ? smooth((Math.abs(side) - .35) / .9) * smooth((Math.abs(side) / (v || 1) - .5) / .3) : 0) - (k.shuffle || 0)) * soft(12);
+    k.shuffle = (k.shuffle || 0) + ((keep && home && !dived && !joy ? smooth((Math.abs(side) - .35) / .9) * smooth((Math.abs(side) / (v || 1) - .5) / .3) : 0) - (k.shuffle || 0)) * soft(12);
     k.step = (k.step || 0) + dt * clamp(v / 1.15, 1.2, 4.4);
     const far = isMatch() && k.keeper ? (p.da || 0) * p.side : 0;
     k.dive += (far - k.dive) * soft(isMatch() ? 18 : far ? 14 : 5);                // quick to dive, slower to get up
@@ -3185,9 +3191,22 @@ function build() {
     k.g.updateMatrix(); const at1 = k.spots = k.spots || new Float32Array(66); for (let n = 0; n < 22; n++) { const e = bones[n].matrixWorld.elements; tmpV.set(e[12], e[13] + k.up, e[14]).multiplyScalar(k.S).applyMatrix4(k.g.matrix); at1[n * 3] = tmpV.x; at1[n * 3 + 1] = tmpV.y; at1[n * 3 + 2] = tmpV.z; }      // for the soft shadows
   }
 
-  const ray = new THREE.Raycaster(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), spot = new THREE.Vector3();
+  const ray = new THREE.Raycaster(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), spot = new THREE.Vector3(), side0 = new THREE.Vector3(), side1 = new THREE.Vector3();
   const inBox = (x, z) => ({ x: clamp(x, -zone.x, zone.x), z: clamp(z, zone.front, zone.back) });
   const fingers = new Map(), upField = e => { ray.setFromCamera({ x: e.clientX / wide0 * 2 - 1, y: 1 - e.clientY / high0 * 2 }, camera); return !ray.ray.intersectPlane(ground, spot) || spot.z < 0; };
+  // Where a player goes when the finger slides ex, ey over the screen: just as far as the finger, times FINGER, from any camera
+  function slideTo(p, from, ex, ey) {
+    const q = spot.set(from.x, 0, from.z).project(camera), x = q.x + ex * FINGER * 2 / wide0, y = q.y - ey * FINGER * 2 / high0, z = q.z;
+    const wide = Math.hypot(...['x', 'y', 'z'].map(k => side1.set(x + 2 / wide0, y, z).unproject(camera)[k] - side0.set(x, y, z).unproject(camera)[k]));        // how big one pixel is there
+    ray.setFromCamera({ x, y }, camera); if (!ray.ray.intersectPlane(ground, spot)) return { x: from.x, z: from.z };
+    const dx = spot.x - from.x, dz = spot.z - from.z, n = Math.min(1, Math.hypot(ex, ey) * FINGER * wide * 2.4 / (Math.hypot(dx, dz) || 1));       // not too wild far away, where the grass looks flat
+    const to = inBox(from.x + dx * n, (from.z + dz * n) * p.side); return { x: to.x, z: to.z * p.side };
+  }
+  let mouseAt = null;                                            // where the mouse is, so that the keeper keeps following it when a shot is over or the camera moves
+  function followMouse() {
+    if (keys.left || keys.right || keys.up || keys.down || touching) mouseAt = null;
+    else if (mouseAt && !aiming() && mode !== 'hero' && !isMatch() && ball.to !== me) point(mouseAt);
+  }
   function point(e) {
     if (isMatch()) return;
     const f = fingers.get(e.pointerId);
@@ -3203,7 +3222,7 @@ function build() {
         f.pull = (f.pull || 0) + gz * p.side;
         if (!drill() && sideSize > 1 && Math.abs(f.pull) > 36) { back = f.pull > 0; f.pull = 0; } else if (back ? f.pull > 0 : f.pull < 0) f.pull = 0;
       }
-      else { const [sx, sz] = onGrass(ex, ey * 1.3), to = inBox(from.x + sx * m, (from.z + sz * m) * p.side); p.aim = { x: to.x, z: to.z * p.side }; }
+      else p.aim = slideTo(p, from, ex, -ey);
       if (aiming() !== p.side) f.pull = 0;
       f.x = e.clientX; f.y = e.clientY;
     }
@@ -3243,6 +3262,7 @@ function build() {
     if (mode === 'hero') { if (ink && ink.id === e.pointerId && heroOn()) draw(e); return; }
     point(e);
     if (e.pointerType !== 'mouse') return;
+    mouseAt = { pointerType: 'mouse', clientX: e.clientX, clientY: e.clientY };
     const m = aiming() === 1 ? under(e) : null;
     if (m !== me) away = true;
     hover = m === me && !away ? null : m; if (hover) back = false;
@@ -3505,7 +3525,7 @@ function build() {
   function frame(now) {
     checkSpeed(now - last);
     const dt = Math.min((now - last) / 1000, .1); last = now; if (refit()) { cam.key = ''; if (angled) angled = 'new'; }
-    readControls(); const live = state === 'playing';
+    readControls(); const live = state === 'playing'; if (live) followMouse();
     if (live) { left += dt; while (left >= 1 / 120 && state === 'playing') { step(1 / 120); left -= 1 / 120; } }
     heroCamera(dt); matchCamera(dt); pickedCamera(dt);              // also while paused, so that you can see what you pick
     if (hourNow !== hour) lightUp();
@@ -3576,9 +3596,9 @@ function build() {
     sendNet(now);
     if (net && net.open && now - net.heard > 20000) endNet('Lost the connection to your friend.');
     const side = aiming(), duel = mode === 'duel', who = duel ? (side > 0 ? 'Red: ' : 'Blue: ') : '';
-    const alone = drill() || sideSize === 1;
+    const alone = drill();
     const tip = racing() && net.done && state === 'playing' ? 'You are done! Your friend is still ' + (mode === 'hero' ? 'on level ' + net.foe.at + ' of 5' : 'playing')
-      : linked() && !racing() && !heardLately() ? 'Waiting for your friend...' : linked() && side < 0 && mode !== 'pens' ? 'Your friend is aiming. Get ready!' : linked() && side < 0 ? 'Move to save the kick!' : side ? who + (alone ? duel ? (touching ? 'drag to aim, let go to shoot' : side > 0 ? 'aim, Space or click to shoot' : 'left and right to aim, Enter to shoot') : (touching ? 'Drag to aim, let go to shoot' : 'Aim with the mouse or ' + (facing.rx ? 'left and right' : 'up and down') + '. Click or Space to shoot')
+      : linked() && !racing() && !heardLately() ? 'Waiting for your friend...' : linked() && side < 0 && mode !== 'pens' ? 'Your friend is aiming. Get ready!' : linked() && side < 0 ? 'Move to save the kick!' : side ? who + (alone ? (touching ? 'Drag to aim, let go to shoot' : 'Aim with the mouse or ' + (facing.rx ? 'left and right' : 'up and down') + '. Click or Space to shoot')
       : touching ? (duel ? 'drag and let go to shoot, tap a teammate to pass' : 'Drag and let go to shoot, pull ' + (facing.rx ? 'down' : 'left') + ' to pass back. Or tap a teammate')
       : duel ? (side > 0 ? 'aim, Space to shoot, E to pass, Q to pass back' : 'left and right to aim, Enter to shoot, right Shift to pass') : 'Click to shoot, or click a teammate to pass. Keys: E pass, Q pass back')
       : mode === 'pens' && shotSide < 0 && state === 'playing' ? 'Move to save the kick!' : '';

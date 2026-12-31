@@ -20,7 +20,7 @@ Teams use real five-a-side formations (2-2 Box, 1-2-1 Diamond, 3-1 Pyramid, 1-1-
 
 **Hero levels** are 30 short attacks. The game waits while you draw a line from the ball to a teammate or into the goal, then everyone moves. Curve the line to bend the ball, and press High ball (or H) to lift it over defenders. Each level has three stars, and a goal unlocks the next one. The levels are in the `HERO` list in `index.html`. Stars are saved in the browser.
 
-Pick 1v1, 3v3 or 5v5 in the menu. In 1v1 you run anywhere in your own half and keep the ball with a gentle touch. The formations are the `SHAPES` lists in `index.html`.
+Pick 1v1, 3v3 or 5v5 in the menu. In 1v1 the goals are smaller, you run anywhere in your own half and you kick the ball by running into it. The formations are the `SHAPES` lists in `index.html`.
 
 The computer has nine levels, from 1 (Beginner) to 9 (Unbeatable?). Higher levels mark your players closer, cut out passes sooner, tackle faster and have a quicker keeper. Every number is in the `SKILLS` list in `index.html`.
 
