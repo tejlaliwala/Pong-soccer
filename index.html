@@ -1119,7 +1119,7 @@ const shout = (text, len = 1.2) => { say(text); noteLeft = len; };
 
 function matchStart() {
   Object.assign(F, { half: 1, t: 0, stats: newStats(), film: [], want: null, power: 0, hold: 0, last: null, first: Math.random() < .5 ? 1 : -1, scorers: [], excite: 0 });
-  for (const p of all) Object.assign(p, { st: 1, fx: 0, fz: -p.side, rest: 0, slide: 0, tackle: 0, stag: 0, touch: 0, press: 0, lx: 0, lz: 0, lunge: 0, skill: 0, hands: 0, dv: 0, da: 0, dy: 0, down: 0, air: 0, scoop: 0, punch: 0, stun: 0, leap: 0, think: 0, cool: 0, still: false, vx: 0, vz: 0, kick: 0, hold: 0, held: 0 });
+  for (const p of all) Object.assign(p, { st: 1, fx: 0, fz: -p.side, rest: 0, slide: 0, tackle: 0, stag: 0, touch: 0, press: 0, lx: 0, lz: 0, lunge: 0, skill: 0, hands: 0, dv: 0, da: 0, dy: 0, down: 0, air: 0, scoop: 0, punch: 0, stun: 0, fall: 0, leap: 0, think: 0, cool: 0, still: false, vx: 0, vz: 0, kick: 0, hold: 0, held: 0 });
   kickOff(F.first);
 }
 // Where a player belongs when their team has the ball or not. q runs from your own goal (+) to theirs (-)
@@ -1168,6 +1168,8 @@ const deadSpot = p => {                                    // where everyone wai
 
 // ---- Running ----
 function thrust(p, dx, dz, speed, dt, grip = 24) {
+  if (p.fall && p.stun > 0) return falling(p, dt);
+  if (p.slide > 0) { const k = Math.exp(-dt * 2.6); p.vx *= k; p.vz *= k; p.x += p.vx * dt; p.z += p.vz * dt; return; }
   const n = Math.hypot(dx, dz), wx = (n ? dx / n * speed : 0) - p.vx, wz = (n ? dz / n * speed : 0) - p.vz, w = Math.hypot(wx, wz) || 1e-6, k = Math.min(1, grip * dt / w);
   p.vx += wx * k; p.vz += wz * k; p.x += p.vx * dt; p.z += p.vz * dt;
   const v = Math.hypot(p.vx, p.vz);
@@ -1347,26 +1349,45 @@ function tackling(p, dt) {
   } else if (behind > .6 && Math.random() < .22) foul(p, h);
   else { p.rest = p.eager ? .45 : .75 - g * .25; p.stag = .4; p.lx = p.fx; p.lz = p.fz; thump(100, .2); }     // beaten
 }
-function startSlide(p, dx, dz) { if (p.slide > 0 || p.rest > 0 || p.tackle > 0) return; const n = Math.hypot(dx, dz) || 1; p.slide = .8; p.vx = dx / n * 10; p.vz = dz / n * 10; p.fx = dx / n; p.fz = dz / n; p.met = false; thump(70, .3); }
+function startSlide(p, dx, dz) { if (p.slide > 0 || p.rest > 0 || p.tackle > 0) return; const n = Math.hypot(dx, dz) || 1, right = (ball.z - p.z) * dx - (ball.x - p.x) * dz; p.fall = (Math.abs(right) / n > .15 ? right > 0 : Math.random() < .5) ? 5 : -5; p.slide = .8; p.vx = dx / n * 10; p.vz = dz / n * 10; p.fx = dx / n; p.fz = dz / n; p.met = false; thump(70, .3); }
 // Your slide goes for the ball, as long as you are pointing roughly at it
 function slideAt(p, dx, dz) {
   const h = holder, lead = clamp(dist(p, ball) / 10, .08, .4), x = ball.x + (h ? h.vx : ball.vx) * lead - p.x, z = ball.z + (h ? h.vz : ball.vz) * lead - p.z, d = Math.hypot(x, z) || 1, n = Math.hypot(dx, dz);
   if (d < 5 && (n < .15 || (x * dx + z * dz) / d / n > .2)) startSlide(p, x, z); else startSlide(p, n ? dx : p.fx, n ? dz : p.fz);
 }
-const FALL = 1.35;               // seconds from being knocked over to standing again
+// Falls, each from a recording of a real person: how long it takes, and how far the body has gone by then, in steps of equal time
+const FALLS = [
+  { name: 'roll', t: 1.4, go: [.05, .37, .77, 1.18, 1.57, 1.95, 2.31, 2.58, 2.8, 3.01, 3.26, 3.46, 3.59, 3.69] },                // tripped at a run: over one shoulder and up again
+  { name: 'roll2', t: 1.37, go: [.04, .33, .68, 1.06, 1.42, 1.75, 2.05, 2.27, 2.49, 2.75, 3.02, 3.18, 3.25, 3.29] },
+  { name: 'drop', t: 1.3, go: [.05, .35, .66, .66, .39, .25, .15, .01, -.11, -.2, -.26, -.25, -.2, -.14] },                     // down on hands and knees
+  { name: 'swept', t: 2.17, go: [0, .02, .08, .1, .12, .15, .2, .3, .45, .64, .85, .9, .9, .92] },                              // legs taken away: onto the back, sit up, stand
+  { name: 'slide', t: .45, go: [0, .68] }];                      // your own slide: on one folded leg, and up from there
+const gone = (go, u) => { const x = clamp(u, 0, 1) * (go.length - 1), i = Math.min(Math.floor(x), go.length - 2), t = x - i, b = go[i], c = go[i + 1], a = go[i - 1] ?? b, d = go[i + 2] ?? c; return b + t * (c - a) / 2 + t * t * (a - 2.5 * b + 2 * c - d / 2) + t * t * t * (1.5 * (b - c) + (d - a) / 2); };
+// Knock a player over. x, z: the way the other player came in
+function knock(h, x, z) {
+  const v = Math.hypot(h.vx, h.vz), behind = x * h.fx + z * h.fz, n = behind > .6 && Math.random() < .6 ? 4 : v > 2.8 ? Math.random() < .5 ? 1 : 2 : 3;
+  let ax = h.fx, az = h.fz; if (n !== 4) { ax = h.vx + x * 1.8; az = h.vz + z * 1.8; }
+  const d = Math.hypot(ax, az) || 1; h.fx = ax / d; h.fz = az / d; h.fall = Math.random() < .5 ? n : -n; h.stun = FALLS[n - 1].t; h.went = FALLS[n - 1].go[0]; h.slip = clamp(v - (n < 3 ? 3.4 : n === 3 ? 2.6 : 0), 0, 4);
+}
+function falling(p, dt) {                                     // the body moves exactly as it did in the recording, so hands and feet do not slide
+  const f = FALLS[Math.abs(p.fall) - 1], g = gone(f.go, 1 - p.stun / f.t), d = g - p.went + p.slip * dt; p.slip *= Math.exp(-dt * 7); p.went = g;
+  p.vx = p.fx * d / dt; p.vz = p.fz * d / dt; p.x = clamp(p.x + p.fx * d, -W - 1.2, W + 1.2); p.z = clamp(p.z + p.fz * d, -L - .9, L + .9);
+}
+const UP = p => p.met ? .27 : .45;                            // after a slide: back on your feet sooner when you got something
+function getUp(p) { p.slide = 0; p.stun = UP(p); p.went = gone(FALLS[4].go, 1 - p.stun / FALLS[4].t); p.slip = Math.max(0, Math.hypot(p.vx, p.vz) - 1.5); }
 function sliding(p, dt) {
   p.slide -= dt; const k = Math.exp(-dt * 2.6); p.vx *= k; p.vz *= k; p.x += p.vx * dt; p.z += p.vz * dt; p.x = clamp(p.x, -W - 1.5, W + 1.5); p.z = clamp(p.z, -L - 1, L + 1);
-  if (p.slide < .22 || p.met) { if (p.slide <= 0) { p.stun = p.met ? .22 : .45; p.fall = 0; p.slide = 0; } return; }
+  if (p.slide < .22 || p.met) { if (p.slide <= 0) getUp(p); return; }
   const fx = p.x + p.fx * .7, fz = p.z + p.fz * .7, reach = Math.hypot(ball.x - fx, ball.z - fz), h = holder;
   if (reach < .85 && ball.y < .9 && !(h && h.side === p.side) && !(h && (h.hands || h.skill > 0))) {
     p.met = true;
-    if (h) { const behind = p.fx * h.fx + p.fz * h.fz; if (behind > .55 && Math.random() < .4) { p.slide = Math.min(p.slide, .3); return foul(p, h); } h.rest = 1.4; h.stun = FALL; h.fall = 1; h.vx = h.vx * .5 + p.fx * 2; h.vz = h.vz * .5 + p.fz * 2; }
-    holder = null; ball.to = ball.from = ball.shot = null; F.spin = 0; owner = p.side; F.last = p; const v = Math.random() < .7 ? 5 : 10; ball.vx = p.fx * v + bell() * 1.5; ball.vz = p.fz * v + bell() * 1.5; ball.vy = v > 6 ? 1.8 : .5; ball.tried = new Set(); p.slide = Math.min(p.slide, .34); F.excite = 1; thump(130, .6); return;
+    if (h) { const behind = p.fx * h.fx + p.fz * h.fz; if (behind > .55 && Math.random() < .4) { p.slide = Math.min(p.slide, .4); return foul(p, h); } h.rest = 1.4; knock(h, p.fx, p.fz); }
+    holder = null; ball.to = ball.from = ball.shot = null; F.spin = 0; owner = p.side; F.last = p; const v = Math.random() < .7 ? 5 : 10; ball.vx = p.fx * v + bell() * 1.5; ball.vz = p.fz * v + bell() * 1.5; ball.vy = v > 6 ? 1.8 : .5; ball.tried = new Set(); p.slide = Math.min(p.slide, .4); F.excite = 1; thump(130, .6); return;
   }
-  if (h && h.side !== p.side && h.mate && Math.hypot(h.x - fx, h.z - fz) < .5) { p.met = true; p.slide = .25; foul(p, h); }
+  if (h && h.side !== p.side && h.mate && Math.hypot(h.x - fx, h.z - fz) < .5) { p.met = true; p.slide = .4; foul(p, h); }
 }
 function foul(p, h) {
-  h.stun = FALL; h.fall = 1; F.stats[p.side].fouls++; const inBox = Math.abs(h.x) < BIG_BOX.x && h.z * p.side > L - BIG_BOX.deep;
+  knock(h, p.fx, p.fz); F.stats[p.side].fouls++; const inBox = Math.abs(h.x) < BIG_BOX.x && h.z * p.side > L - BIG_BOX.deep;
   if (inBox) stopFor('pen', h.side, 0, p.side * (L - SPOT)); else stopFor('free', h.side, clamp(h.x, 1 - W, W - 1), clamp(h.z, 1 - L, L - 1));
 }
 // Is it time to go in? Standing up when close and in front of them, on the ground when they are getting away
@@ -1582,7 +1603,7 @@ const clockNow = () => { const m = (F.half - 1) * 45 + Math.min(F.t / HALF, 1) *
 const tally = () => { const a = F.stats[1], b = F.stats[-1], sum = a.time + b.time || 1, pc = s => s.passes ? Math.round(s.good / s.passes * 100) : 0; return [['Shots', a.shots, b.shots], ['On target', a.target, b.target], ['Possession', Math.round(a.time / sum * 100) + '%', Math.round(b.time / sum * 100) + '%'], ['Passes made', pc(a) + '%', pc(b) + '%'], ['Corners', a.corners, b.corners], ['Fouls', a.fouls, b.fouls]]; };
 
 // ---- Replays: everything is written down 30 times a second, and played back slowly ----
-const KEEPS = ['x', 'z', 'vx', 'vz', 'kick', 'slide', 'hands', 'stun', 'leap', 'fx', 'fz', 'throwing', ...DIVE, 'punch', 'tackle', 'stag', 'touch', 'lx', 'lz', 'fall'];
+const KEEPS = ['x', 'z', 'vx', 'vz', 'kick', 'slide', 'hands', 'stun', 'leap', 'fx', 'fz', 'throwing', ...DIVE, 'punch', 'tackle', 'stag', 'touch', 'lx', 'lz', 'fall', 'met'], STEPS = new Set(['kick', 'hands', 'fall', 'met']), TIMERS = new Set(['slide', 'stun', 'leap', 'throwing', 'tackle', 'stag', 'touch', 'punch']);
 function record1(dt) {
   F.tick = (F.tick || 0) + dt; if (F.tick < 1 / 30) return; F.tick = 0;
   F.film.push({ ball: [ball.x, ball.y, ball.z, ball.vx, ball.vy, ball.vz], h: holder, net: inNet, men: [me, cpu, ...men].map(p => KEEPS.map(k => p[k] || 0)) }); if (F.film.length > 130) F.film.shift();
@@ -1591,12 +1612,12 @@ function playFilm(dt) {
   F.at += dt * 30 * .55; const i = Math.floor(F.at), u = F.at - i, a = F.film[i], b = F.film[i + 1];
   if (!b || F.skip) { F.skip = false; holder = null; return kickOff(F.kickSide); }
   const mix = (p, q) => p + (q - p) * u; ['x', 'y', 'z', 'vx', 'vy', 'vz'].forEach((k, n) => { ball[k] = mix(a.ball[n], b.ball[n]); }); holder = a.h; inNet = a.net;
-  [me, cpu, ...men].forEach((p, n) => KEEPS.forEach((k, j) => { p[k] = j === 4 || j === 6 ? a.men[n][j] : mix(a.men[n][j], b.men[n][j]); }));
+  [me, cpu, ...men].forEach((p, n) => KEEPS.forEach((k, j) => { const x = a.men[n][j], y = b.men[n][j]; p[k] = STEPS.has(k) || TIMERS.has(k) && y > x ? x : mix(x, y); }));
 }
 
 const knows1 = () => { const k = JSON.parse(localStorage.getItem('soccer-knows') || '{}'); k.n = (k.n || 0) + 1; localStorage.setItem('soccer-knows', JSON.stringify(k)); };
 function matchStep(dt) {
-  for (const p of all) { p.rest = Math.max(0, p.rest - dt); p.stun = Math.max(0, p.stun - dt); p.skill = Math.max(0, p.skill - dt); p.lunge = Math.max(0, p.lunge - dt); p.leap = Math.max(0, p.leap - dt); p.tackle = Math.max(0, (p.tackle || 0) - dt); p.stag = Math.max(0, (p.stag || 0) - dt); p.touch = Math.max(0, (p.touch || 0) - dt); if (F.phase !== 'play' && p.slide > 0) p.slide = Math.max(0, p.slide - dt); p.throwing = Math.max(0, (p.throwing || 0) - dt); if (p !== F.me) p.cool = Math.max(0, p.cool); if (p === holder || p === F.me) p.cool -= dt; }
+  for (const p of all) { p.rest = Math.max(0, p.rest - dt); p.stun = Math.max(0, p.stun - dt); if (!p.stun && !p.slide) p.fall = 0; p.skill = Math.max(0, p.skill - dt); p.lunge = Math.max(0, p.lunge - dt); p.leap = Math.max(0, p.leap - dt); p.tackle = Math.max(0, (p.tackle || 0) - dt); p.stag = Math.max(0, (p.stag || 0) - dt); p.touch = Math.max(0, (p.touch || 0) - dt); if (F.phase !== 'play' && p.slide > 0 && (p.slide -= dt) <= 0) getUp(p); p.throwing = Math.max(0, (p.throwing || 0) - dt); if (p !== F.me) p.cool = Math.max(0, p.cool); if (p === holder || p === F.me) p.cool -= dt; }
   F.excite = Math.max(0, (F.excite || 0) - dt * .6); if (noteLeft > 0 && (noteLeft -= dt) <= 0) say('');
   if (F.phase === 'replay') return playFilm(dt);
   settle(me, dt); settle(cpu, dt);
@@ -1624,7 +1645,7 @@ function matchStep(dt) {
     } else {
       if (d.t < .45) rollBall(dt); else { ball.x += (d.x - ball.x) * Math.min(1, dt * 14); ball.z += (d.z - ball.z) * Math.min(1, dt * 14); ball.y = R; ball.vx = ball.vy = ball.vz = 0; }
       const at = deadSpot(p), go = Math.hypot(at.x - p.x, at.z - p.z); if (d.kind !== 'kick') seek(p, at.x, at.z, 9.5, dt);
-      if (d.t > d.wait && (go < .5 || d.t > 3) || d.kind === 'kick' && d.t > d.wait) {
+      if (d.t > d.wait && !(p.fall && p.stun > 0) && (go < .5 || d.t > 3) || d.kind === 'kick' && d.t > d.wait) {
         Object.assign(d, { ready: true, held: 0, pause: d.kind === 'kick' ? .35 : rnd(.7, 1.3) }); if (go > .5 && d.kind !== 'kick') { p.x = at.x; p.z = at.z; } p.vx = p.vz = 0; holder = p; p.stun = p.rest = 0; F.last = p; owner = p.side; ball.to = ball.from = null; ball.tried = new Set(); F.power = F.hold = 0;
         p.hands = d.kind === 'throw' ? 2 : 0; if (d.kind === 'kick') whistle(); if (p.side > 0) F.me = p;
       }
@@ -2267,21 +2288,6 @@ function build() {
       g.position.set(f.x, f.y, f.z); park.add(g); if (f.s > 0) rightSide.push(g); return { g, at: i * 2, team: f.color === '#d92332' ? 1 : -1 };
     });
   // ---- The stadium for Match: a bigger pitch, two-colour stands on all four sides, lights and advertising boards ----
-  // Being knocked over: trip, land on the hands, push up onto one knee, stand. at is seconds, back moves the body over its middle
-  const TUMBLE = [
-    { at: 0, tilt: 0, up: 0, back: 0, off: 0, bow: -.12, nod: 0, turn: 0, roll: 0, L: [.3, .5, .1], Rr: [.1, .3, .1], A: [.3, .5, .4, 0], B: [.3, .5, .4, 0] },
-    { at: .17, tilt: -.38, up: 0, back: 0, off: .8, bow: -.42, nod: .3, turn: .12, roll: .06, L: [.75, 1.25, .1, .3], Rr: [-.25, .75, .12, -.4], A: [1.5, .35, .4, 0], B: [1.15, .5, .6, 0] },
-    { at: .38, tilt: -1.3, up: .13, back: -.25, off: 1, bow: .05, nod: .5, turn: .1, roll: .08, L: [.1, .75, .14, -.6], Rr: [-.05, .3, .16, -.7], A: [2.05, .95, .5, 0], B: [2.1, 1, .6, 0] },
-    { at: .56, tilt: -1.47, up: .13, back: -.4, off: 1, bow: .02, nod: .15, turn: .05, roll: .05, L: [.05, .3, .16, -.8], Rr: [0, .1, .16, -.8], A: [2.3, 1.45, .65, 0], B: [2.2, 1.35, .7, 0] },
-    { at: .74, tilt: -1.42, up: .13, back: -.4, off: 1, bow: .05, nod: .3, turn: 0, roll: 0, L: [.15, .5, .18, -.8], Rr: [0, .15, .16, -.8], A: [1.9, 1.6, .5, 0], B: [1.9, 1.6, .5, 0] },
-    { at: .98, tilt: -.62, up: .03, back: -.18, off: 1, bow: -.4, nod: .3, turn: 0, roll: 0, L: [1.55, 2, .16, .2], Rr: [.55, 1.75, .14, -.6], A: [1.15, .25, .2, 0], B: [1.15, .25, .2, 0] },
-    { at: 1.14, tilt: -.12, up: 0, back: 0, off: .9, bow: -.45, nod: .15, turn: 0, roll: 0, L: [1.2, 1.6, .14], Rr: [.35, 1.35, .12, -.3], A: [.75, .7, .15, 0], B: [.35, .5, .25, 0] },
-    { at: 1.35, tilt: 0, up: 0, back: 0, off: .2, bow: -.12, nod: 0, turn: 0, roll: 0, L: [.25, .4, .1], Rr: [.1, .3, .1], A: [.2, .4, .3, 0], B: [.2, .4, .3, 0] }];
-  function tumble(t) {
-    const i = Math.max(0, Math.min(TUMBLE.length - 2, TUMBLE.findIndex(f => f.at > t) - 1)), a = TUMBLE[i], b = TUMBLE[i + 1], q = smooth((t - a.at) / (b.at - a.at)), o = {};
-    for (const n in a) o[n] = Array.isArray(a[n]) ? [0, 1, 2, 3].map(j => (a[n][j] || 0) + ((b[n][j] || 0) - (a[n][j] || 0)) * q) : a[n] + (b[n] - a[n]) * q;
-    return o;
-  }
   let light = false;
   let arena = new THREE.Group(), sides = {}, adverts = []; const stadiums = new Map();
   function stadium(field) {
@@ -2500,6 +2506,10 @@ function build() {
   }
   const sample = (c, t, b, to) => { const x = c.n * (t - Math.floor(t)), i = Math.floor(x); return to.copy(c.q[b][i]).slerp(c.q[b][(i + 1) % c.n], x - i); };
   const upTo = (c, t, b, to) => { const x = clamp(t, 0, 1) * (c.n - 1), i = Math.min(Math.floor(x), c.n - 2); return to.copy(c.q[b][i]).slerp(c.q[b][i + 1], x - i); };
+  const upTo1 = (y, t) => { const x = clamp(t, 0, 1) * (y.length - 1), i = Math.min(Math.floor(x), y.length - 2); return y[i] + (y[i + 1] - y[i]) * (x - i); };
+  const OTHER = PACK.bones.map(n => BONE[n.replace(/Left|Right/, s => s === 'Left' ? 'Right' : 'Left')]);        // the same bone on the other side
+  // How thick the body is around each joint. Feet have none: they stand on their soles
+  const THICK = PACK.bones.map(n => ({ Hips: .105, LowerBack: .105, Spine: .11, Spine1: .115, Neck: .075, Head: .1, Shoulder: .09, Arm: .065, ForeArm: .05, Hand: .035, UpLeg: .09, Leg: .058 })[n.replace(/Left|Right/, '')]);
   const wrap = a => a - Math.PI * 2 * Math.round(a / (Math.PI * 2)), gaitA = Q(), gaitB = Q();
   // One moment of a stride: a mix of the recorded walk, jog and run, all in step with each other
   const gait = (t, b, jog, fast) => {
@@ -2685,7 +2695,7 @@ function build() {
     else {
       // Everyone else turns the way they run. Walking or standing, they turn to the ball, once it is well to one side
       k.pace = v > (k.pace ? 2.1 : 2.9);
-      if (k.pace || p === holder && v > .8) k.aimed = run; else if (joy && v < 1) k.aimed = Math.sin(now * 1.3) * .8;
+      if (isMatch() && p.fall && (p.slide > 0 || p.stun > 0)) k.aimed = Math.atan2(-p.fx * p.side, -p.fz * p.side); else if (k.pace || p === holder && v > .8) k.aimed = run; else if (joy && v < 1) k.aimed = Math.sin(now * 1.3) * .8;
       else if (v > .5 || Math.abs(wrap(face - (k.aimed ?? 0))) > .7) k.aimed = face;
       k.spin = (k.spin || 0) + (clamp(wrap((k.aimed ?? 0) - k.turn) * 9, -8, 8) - (k.spin || 0)) * soft(16); k.turn = wrap(k.turn + k.spin * dt);
     }
@@ -2711,14 +2721,17 @@ function build() {
     const alert = keep && state === 'playing' && !holder && ball.vz * p.side > 4 && Math.abs(dz) < 9 || keep && isMatch() && state === 'playing' && openPlay() && holder && holder.side !== p.side && Math.hypot(dx, dz) < 6 ? 1 : 0; k.reach = (k.reach || 0) + (alert - (k.reach || 0)) * soft(9);
 
     k.size += (sizeOf(p) - k.size) * ease; k.g.scale.setScalar(k.size); k.ice.visible = frozen(p.side);
-    const slid = isMatch() && p.slide > 0 ? 1 : 0, falls = isMatch() && !slid && p.fall && p.stun > 0 ? tumble(FALL - p.stun) : null; k.tilt = falls ? falls.tilt : (k.tilt || 0) + (slid * 1.12 - (k.tilt || 0)) * soft(slid ? 16 : 7); const down1 = Math.min(1, Math.abs(k.tilt)), spun = p.skill > 0 ? smooth(1 - p.skill / .45) * Math.PI * 2 : 0;
+    // On the ground: a fall, or a slide with the way up from it. at runs from 0 to 1 through the recording
+    const fell = isMatch() && p.fall && (p.slide > 0 || p.stun > 0) ? FALLS[Math.abs(p.fall) - 1] : null, film = fell && clips[fell.name]; let wFall = 0, at = 0;
+    if (fell && fell.name === 'slide') { const left = p.slide > 0 ? p.slide + UP(p) : p.stun; at = left > .57 ? clamp((1.25 - left) / .68, 0, 1) * .346 : 1 - left / .57 * .654; wFall = smooth(Math.min(p.slide > 0 ? (.8 - p.slide) / .16 : 1, left / .16)); }
+    else if (fell) { at = 1 - p.stun / fell.t; wFall = smooth(Math.min((fell.t - p.stun) / .22, p.stun / .2)); }
+    const spun = p.skill > 0 ? smooth(1 - p.skill / .45) * Math.PI * 2 : 0;
     // Contact: lean into the shoulder next to you. lx, lz point at them
     const hits = isMatch() && !keep ? p.stag > 0 ? 1.3 : p.touch > 0 ? 1 : 0 : 0, yaw = (p.side < 0 ? Math.PI : 0) + k.turn; k.nudge = (k.nudge || 0) + (hits * ((p.lx || 0) * Math.cos(yaw) - (p.lz || 0) * Math.sin(yaw)) * .075 - (k.nudge || 0)) * soft(12);
-    k.low = (k.low || 0) + (slid - (k.low || 0)) * soft(14); k.lunge = (k.lunge || 0) + ((isMatch() && p.tackle > .1 ? 1 : 0) - (k.lunge || 0)) * soft(p.tackle > .1 ? 24 : 9); k.trip = (k.trip || 0) + ((isMatch() && p.stag > 0 ? 1 : 0) - (k.trip || 0)) * soft(11);
+    k.lunge = (k.lunge || 0) + ((isMatch() && p.tackle > .1 ? 1 : 0) - (k.lunge || 0)) * soft(p.tackle > .1 ? 24 : 9); k.trip = (k.trip || 0) + ((isMatch() && p.stag > 0 ? 1 : 0) - (k.trip || 0)) * soft(11);
     k.fast = (k.fast || 0) + ((keep ? 0 : smooth((v - 5.6) / 1.4)) - (k.fast || 0)) * soft(6);
-    k.g.position.set(p.x, (isMatch() && keep ? (p.dy || 0) + Math.sin(Math.min(dive, 1.5)) * .17 : dive * .25) + (falls ? falls.up : down1 * .12) - (k.low || 0) * .17, p.z);
-    if (falls) { k.g.position.x += Math.sin(yaw) * falls.back; k.g.position.z += Math.cos(yaw) * falls.back; }
-    k.g.rotation.set(-k.lean * .6 + k.tilt, (p.side < 0 ? Math.PI : 0) + k.turn + spun, (keep ? -k.side * .1 * sprint : -k.bank) - k.dive - k.nudge + (k.low || 0) * .42);
+    k.g.position.set(p.x, (isMatch() && keep ? (p.dy || 0) + Math.sin(Math.min(dive, 1.5)) * .17 : dive * .25), p.z);
+    k.g.rotation.set(-k.lean * .6 * (1 - wFall), (p.side < 0 ? Math.PI : 0) + k.turn + spun, ((keep ? -k.side * .1 * sprint : -k.bank) - k.nudge) * (1 - wFall) - k.dive);
 
     // The pose from joint angles: standing ready, a keeper's side steps, saves and celebrations
     const breath = Math.sin(now * 2.2) * .012, a = k.amp, c = joy || gutted ? 0 : keep ? .62 : .22, shift = Math.sin(now * .9) * (1 - a) * .05;
@@ -2732,7 +2745,6 @@ function build() {
       : [.08 + breath * 2, .17 + c * .3 + breath, .32 + c * 1.1, -.15];
     let L = leg(-1), Rr = leg(1), A = arm(-1), B = arm(1);
     if (isMatch() && p.leap > 0) { hop = Math.sin(p.leap / .4 * Math.PI) * .5; nod = -.35; }
-    if (down1 > .05) { const m = down1, to = (a, b) => a.map((x, i) => x + ((b[i] || 0) - x) * m); if (k.tilt > 0) { L = to(L, [1.15, 2, .45]); Rr = to(Rr, [.62, .05, .02, .3]); A = to(A, [-.95, .55, .1, 0]); B = to(B, [.5, 1.35, .4, 0]); bow = -.45 * m - (slid ? 0 : .6 * Math.sin(Math.PI * m)); nod = -.2; } else { L = to(L, [.2, .5, .1]); Rr = to(Rr, [-.1, .2, .15]); A = B = to(A, [1.6, .5, .6, 0]); } }
     if (keep && save > .05) { const m = (a, b) => a.map((v, i) => v + (b[i] - v) * save); A = m(A, [2.75, .12, .12, 0]); B = m(B, [2.75, .12, .12, 0]); }          // both hands to the ball
     if (keep && !save && alert && ball.y < .7 && Math.abs(dx) < .8 || p.scoop > 0 && !p.down) k.bend = (k.bend || 0) + (1 - (k.bend || 0)) * soft(16); else k.bend = (k.bend || 0) * (1 - soft(9));
     if (k.bend > .02) { const m = (a, b) => a.map((v, i) => v + ((b[i] || 0) - v) * k.bend); L = m(L, [1.15, 1.75, .3]); Rr = m(Rr, [.55, 1.95, .22]); bow -= .75 * k.bend; A = m(A, [1.15, .05, .1, -.05]); B = m(B, [1.15, .05, .1, -.05]); }   // down on one knee behind a low ball
@@ -2742,7 +2754,7 @@ function build() {
     else if (p === holder && v < .9) { L = [.16, .3, .12]; Rr = [.62, .95 + Math.sin(now * 5) * .05, .06, -.1]; A = [-.1, .5, .5, 0]; B = [.15, .42, .5, 0]; bow = -.12; nod = -.35; } // foot on the ball
     if (k.lunge > .02) { const m = (a, b) => a.map((x, i) => x + ((b[i] || 0) - x) * k.lunge); L = m(L, [.35, 1.15, .22]); Rr = m(Rr, [1.15, .2, .1, .5]); A = m(A, [.7, .85, .5, 0]); B = m(B, [-.75, .75, .5, 0]); bow += (-.32 - bow) * k.lunge; turn = -.3 * k.lunge; }          // the tackling leg goes in, arms out for balance
     if (hits && !p.stag) { const near1 = k.nudge > 0 ? 1 : 0; if (near1) B = [.25, .75, .9, 0]; else A = [.25, .75, .9, 0]; }                                     // an arm out to feel the other player
-    if (falls) { ({ L, Rr, A, B, bow, nod, turn } = falls); sway = falls.roll; hips = [0, 0, 0]; watch = false; hop = 0; }
+    if (wFall > .3) { watch = false; hop = 0; }
     let dance = -1;
     if (keep && save > .15 && isMatch()) watch = joy = gutted = false; else if (joy) {
       dance = v > 1 ? 0 : 1 + (i + us + them) % (DANCES - 1); watch = false; nod = .12;
@@ -2765,8 +2777,7 @@ function build() {
     if (v > 1.2) left1 = right1 = k.fast > .5 ? BLADE : LOOSE;
     if (keep) left1 = right1 = save > .1 || alert || k.bend > .3 ? OPEN : ROUND;
     if (hits || k.lunge > .1 || k.trip > .2) left1 = right1 = [.3, .1, -.15, .25];
-    if (slid) left1 = FLAT;
-    if (falls) left1 = right1 = falls.tilt < -.5 ? FLAT : OPEN;
+    if (fell && k.palms) [left1, right1] = k.palms.map(([high, down]) => high < .24 ? [.08, .14, -clamp(down, 0, 1.25), .1] : [.3, .08, 0, .3]);      // flat on the grass when they reach it
     if (keep && p.punch > 0) left1 = right1 = FIST; else if (p.hands || p.throwing > 0) left1 = right1 = ROUND;
     if (dance === 0) left1 = right1 = [.14, .04, 0, .3]; else if (dance === 1) left1 = right1 = i % 2 ? FIST : OPEN; else if (dance === 2) left1 = right1 = FIST; else if (dance === 3) { left1 = LOOSE; right1 = FIST; }
     else if (gutted && v < 1.5) left1 = right1 = i % 2 ? [.35, .05, .2, .3] : [.8, 0, .35, .5];
@@ -2781,7 +2792,7 @@ function build() {
 
     // Mix in the recorded running and kicking
     const wRun = keep ? smooth((v - .8) / 3) * (1 - save) * Math.max(sprint * (Math.abs(side) > 5 || Math.abs(front) > 4 ? 1 : .35), 0) : dance > 0 ? smooth((v - .8) / 2) : Math.max(smooth((v - .1) / .8), pivot * .55);
-    k.w = (k.w || 0) + (wRun * (1 - (falls ? falls.off : down1)) - (k.w || 0)) * soft(keep ? 14 : 9); k.v = (k.v || 0) + (v - (k.v || 0)) * soft(7);
+    k.w = (k.w || 0) + (wRun - (k.w || 0)) * soft(keep ? 14 : 9); k.v = (k.v || 0) + (v - (k.v || 0)) * soft(7);
     const wJog = keep ? 1 : smooth((k.v - 1.5) / 1.3), wFast = keep ? 1 : smooth((k.v - 3.4) / 2);    // walk, jog, run
     const legsQ = turnTo(0, k.legs * k.w, 0), backQ = turnTo(0, -k.legs * k.w * .3, 0);
     const wKick = smooth((.62 - k.hit) / .24) * (1 - save) * (joy || gutted ? 0 : 1), t = k.run / (Math.PI * 2), tk = .29 + k.hit * 1.15;
@@ -2796,6 +2807,7 @@ function build() {
       if (k.trip > .02 && /Arm$/.test(n) && !/Fore/.test(n)) q.premultiply(tmpR.setFromEuler(euler.set(Math.sin(now * 15 + (n[0] === 'L' ? 0 : 2.4)) * .45 * k.trip, 0, (n[0] === 'L' ? -1 : 1) * .75 * k.trip)));       // off balance: arms flailing
       if (n === 'Hips') q.premultiply(legsQ); else if (/^(LowerBack|Spine|Spine1)$/.test(n)) q.premultiply(backQ);
       if (wKick > .01) q.slerp(upTo(clips.kick, tk, b, tmpR), wKick);
+      if (wFall > 0) { if (p.fall > 0) upTo(film, at, b, tmpR); else { upTo(film, at, OTHER[b], tmpR); tmpR.y *= -1; tmpR.z *= -1; } q.slerp(tmpR, wFall); }      // a negative number is the same fall in a mirror
       if (n === 'LeftHand' || n === 'RightHand') { const h = n[0] === 'L' ? 0 : 1; q.setFromAxisAngle(k.fingers[h * 15 + 6].axis, k.grip[h][2]); }     // the recordings have no real wrists
       k.bones[b].quaternion.slerp(q, quick);
     });
@@ -2814,7 +2826,12 @@ function build() {
     }
     const up = c => { const x = (t - Math.floor(t)) * c.n, i = Math.floor(x); return c.y[i] + (c.y[(i + 1) % c.n] - c.y[i]) * (x - i); };
     const low1 = up(clips.walk) + (up(clips.jog) - up(clips.walk)) * wJog, rise = low1 + (up(clips.run) - low1) * wFast;
-    const y = Math.max(-low, -low * (1 - k.w) + rise * .9 * k.w) + hop / k.S;
+    let y = Math.max(-low, -low * (1 - k.w) + rise * .9 * k.w) + hop / k.S;
+    if (fell) {                                                    // on the ground, whatever part of the body is lowest rests on the grass
+      low = 9; bones.slice(0, 22).forEach((b, n) => { const e = b.matrixWorld.elements; low = Math.min(low, e[13] + (n === BONE.Head ? e[5] * .08 : 0) - (THICK[n] || PACK.joints[k.who][n][1])); });
+      y += (upTo1(film.y, at) * .8 - low - y) * wFall;
+      k.palms = ['Left', 'Right'].map(s => { const h = bones[BONE[s + 'Hand']].matrixWorld.elements, e = bones[BONE[s + 'ForeArm']].matrixWorld.elements; return [h[13] + (k.up || 0), Math.asin(clamp((e[13] - h[13]) / Math.hypot(h[12] - e[12], h[13] - e[13], h[14] - e[14]), -1, 1))]; });
+    }
     k.flap.value += dt * (2 + v * 2.6);
     k.up = (k.up || 0) + (y - (k.up || 0)) * soft(40); H.position.y = H.rest.y + k.up;
   }
