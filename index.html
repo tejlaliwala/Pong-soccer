@@ -1110,7 +1110,7 @@ const wayOf = k => { const [x, z] = onGrass(k === 'right' ? 1 : k === 'left' ? -
 // What your hands are doing: x and z are the direction you are pushing, from -1 to 1
 const pad = { x: 0, z: 0, run: false, shoot: false, pass: false, high: false, thru: false, skill: false, ax: 0, az: 0 };
 const was = { shoot: false, pass: false, high: false, thru: false, skill: false };
-const F = { phase: 'play', me: null, half: 1, t: 0, scorers: [], power: 0, hold: 0, want: null, dead: null, spin: 0, film: [], stats: null, auto: 0 };
+const F = { phase: 'play', me: null, half: 1, t: 0, scorers: [], power: 0, hold: 0, want: null, dead: null, spin: 0, film: [], stats: null, auto: 0, open: 0 };          // open: the opening shot of a match, from 1 to 0
 const newStats = () => ({ 1: { shots: 0, target: 0, time: 0, passes: 0, good: 0, saves: 0, fouls: 0, corners: 0 }, [-1]: { shots: 0, target: 0, time: 0, passes: 0, good: 0, saves: 0, fouls: 0, corners: 0 } });
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), rnd = (a, b) => a + Math.random() * (b - a);
 const bell = () => Math.random() + Math.random() + Math.random() - 1.5;                 // about -1 to 1, mostly near 0
@@ -1123,7 +1123,7 @@ const quick = side => side > 0 ? 1 : .8 + .24 * grade(-1);
 const shout = (text, len = 1.2) => { say(text); noteLeft = len; };
 
 function matchStart() {
-  Object.assign(F, { half: 1, t: 0, stats: newStats(), film: [], want: null, power: 0, hold: 0, last: null, first: Math.random() < .5 ? 1 : -1, scorers: [], excite: 0 });
+  Object.assign(F, { half: 1, t: 0, open: 1, stats: newStats(), film: [], want: null, power: 0, hold: 0, last: null, first: Math.random() < .5 ? 1 : -1, scorers: [], excite: 0 });
   for (const p of all) Object.assign(p, { st: 1, fx: 0, fz: -p.side, rest: 0, slide: 0, tackle: 0, stag: 0, touch: 0, press: 0, lx: 0, lz: 0, lunge: 0, skill: 0, hands: 0, dv: 0, da: 0, dy: 0, down: 0, air: 0, scoop: 0, punch: 0, stun: 0, fall: 0, leap: 0, think: 0, cool: 0, still: false, vx: 0, vz: 0, kick: 0, hold: 0, held: 0 });
   kickOff(F.first);
 }
@@ -3104,6 +3104,14 @@ function build() {
 
   // ---- Match: the TV camera, the joysticks and everything written on the screen ----
   const cam = { at: V3(0, 14, 0), to: V3(), fov: 30, key: '' }, wantAt = V3(), wantTo = V3(), screenRight = V3(), screenUp = V3(); let wasMatch = false, crowdSound = null;
+  // A match opens on a floodlight, like on TV, then the camera swings down to the kick-off while the players line up
+  const openTo = V3();
+  function opening(dt) {
+    F.open -= dt / 1.8 * (F.phase === 'dead' ? 1 : 6); if (F.open <= 0 || calm.matches || cam.at.y > 25) { F.open = 0; return cam.to; }
+    const x = cam.to.x - cam.at.x, z = cam.to.z - cam.at.z, u = F.open, e = u * u * (3 - 2 * u); let best = -9;
+    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const px = sx * (W + 10) * .92, pz = sz * (L + 11) * .9, dx = px - cam.at.x, dz = pz - cam.at.z, fit1 = (dx * x + dz * z) / Math.hypot(dx, dz) / Math.hypot(x, z); if (fit1 > best + .01) { best = fit1; openTo.set(px, 16, pz); } }
+    return openTo.lerp(cam.to, 1 - e);
+  }
   function matchCamera(dt) {
     const on = isMatch(); if (on && stadiums.get(fieldFor(sideSize))?.arena !== arena) { stadium(fieldFor(sideSize)); cam.key = ''; }
     park.visible = !on; arena.visible = on; fans.material.uniforms.uEnd.value = on ? L + 3 : 17; const zoom = .4 + .6 * W / 13;
@@ -3124,9 +3132,9 @@ function build() {
     }
     else if (tall) { key = 'tall'; const q = clamp(z, 4 - L, L - 6); wantAt.set(x * .72, 17 * zoom, q + 17.5 * zoom); wantTo.set(x * .72, 0, q + 2.2); fov = 47; }
     else { key = 'tv'; const wide = wide0 / high0, q = clamp(z, 6 - L, L - 6); const s = clamp(x * .42, -5, 4.4); wantAt.set(s * W / 13 + 21.5 * zoom, 11.6 * zoom, q * .94); wantTo.set(s * W / 13 - 2.6 * zoom, 0, q); fov = clamp(50 / wide, 27, 40); }
-    if (!live) { key = 'menu'; const a = calm.matches ? 0 : Math.sin(seconds * .12) * 6; wantAt.set(tall ? 6 : 17 * zoom, 7.5, tall ? 24 * zoom : a + 4); wantTo.set(0, tall ? -3 : -1.5, tall ? -4 : a * .4); fov = tall ? 52 : 40; }
+    if (!live) { key = 'menu'; const a = calm.matches ? 0 : Math.sin(seconds * .12) * 6; if (tall) { wantAt.set(6, 7.5, 24 * zoom); wantTo.set(0, -3, -4); fov = 52; } else { wantAt.set(a, 6.4, L + 9); wantTo.set(a * .3, 1.5, -L); fov = 54; } }
     const cut = key !== cam.key || calm.matches; cam.key = key; const k = cut ? 1 : 1 - Math.exp(-dt * (key === 'player' ? 5 : key === 'tv' || key === 'tall' || key === angle ? 3.4 : key === 'joy' ? 5 : 7));
-    cam.at.lerp(wantAt, k); cam.to.lerp(wantTo, k); camera.position.copy(cam.at); camera.lookAt(cam.to);
+    cam.at.lerp(wantAt, k); cam.to.lerp(wantTo, k); camera.position.copy(cam.at); camera.lookAt(live && F.open > 0 ? opening(dt) : cam.to);
     if (cut || Math.abs(camera.fov - fov) > .05) { camera.fov = cut ? fov : camera.fov + (fov - camera.fov) * k; camera.updateProjectionMatrix(); }
     camera.updateMatrixWorld();
     for (const [n, hide] of [['near', camera.position.x > W + 2 || camera.position.y > 20 && camera.position.x > 4], ['far', camera.position.x < -W - 2], ['south', camera.position.z > L + 2.5 || camera.position.y > 20 && camera.position.z > 4], ['north', camera.position.z < -L - 2.5]]) sides[n].visible = sides[n].fans.visible = !hide;
@@ -3214,8 +3222,9 @@ function build() {
     if ((tick += dt) > .05 && open) {
       tick = 0; const f = holder && holder.side < 0 ? holder : nearest(sideMen(-1), ball);
       [[p, 'who1'], [f, 'who2']].forEach(([m, id]) => { if (!m) return; const [b, i] = $(id).children, t = (m.mate ? [5, 8, 9, 10, 4, 6, 7, 11][mates.indexOf(m)] + ' ' : '1 ') + nameOf(m); if (b.textContent !== t) b.textContent = t; i.firstChild.style.width = m.st * 100 + '%'; $(id).style.borderColor = colorOf(m.side); });
-      const w = radar.canvas.width, h = radar.canvas.height, tall = wide0 < high0, X = (x, z) => tall ? w / 2 + x / (W + 1) * w / 2 : w / 2 - z / (L + 1) * w / 2, Y = (x, z) => tall ? h / 2 + z / (L + 1) * h / 2 : h / 2 + x / (W + 1) * h / 2;
+      const tall = wide0 < high0;
       if (tall !== radar.tall) { radar.tall = tall; radar.canvas.width = tall ? 150 : 240; radar.canvas.height = tall ? 230 : 156; $('hud').className = tall ? 'tall' : ''; }
+      const w = radar.canvas.width, h = radar.canvas.height, X = (x, z) => tall ? w / 2 + x / (W + 1) * w / 2 : w / 2 - z / (L + 1) * w / 2, Y = (x, z) => tall ? h / 2 + z / (L + 1) * h / 2 : h / 2 + x / (W + 1) * h / 2;
       radar.clearRect(0, 0, w, h); radar.strokeStyle = '#ffffff99'; radar.lineWidth = 2; radar.strokeRect(Math.min(X(-W, L), X(W, -L)), Math.min(Y(-W, -L), Y(W, L)), Math.abs(X(-W, L) - X(W, -L)), Math.abs(Y(-W, -L) - Y(W, L))); radar.beginPath(); radar.moveTo(X(-W, 0), Y(-W, 0)); radar.lineTo(X(W, 0), Y(W, 0)); radar.stroke();
       const dot = (m, r, c, edge) => { radar.beginPath(); radar.arc(X(m.x, m.z), Y(m.x, m.z), r, 0, 7); radar.fillStyle = c; radar.fill(); if (edge) { radar.lineWidth = 3; radar.strokeStyle = edge; radar.stroke(); } };
       for (const m of [me, cpu, ...men]) dot(m, m === p ? 8 : 7, colorOf(m.side), m === p ? '#ffe14d' : '#ffffffcc'); dot(ball, 5, '#fff', '#14213d');
