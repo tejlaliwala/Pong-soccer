@@ -183,7 +183,9 @@ const DRIBBLE = 3.4;             // how fast your players run with the ball
 const RESHAPE = 25;              // seconds before a team changes its formation
 const GRAVITY = 16, BOUNCE = .74, TOP_SPEED = 44;
 const MY_POWER = 1.3;            // extra speed on your own shots
-const SOLO_POWER = 2.1;          // one against one: extra speed on everybody's kicks
+const SOLO_POWER = 1.5;          // one against one: extra speed on everybody's kicks,
+const SOLO_TOP = 26;             // the fastest the ball can go,
+const SOLO_HELP = .4;            // and how much your shots bend towards the open side of the goal, against the computer. 0 turns this off
 // How good the computer is, from level 1 to level 9. Each list is for levels 1, 3, 5, 7 and 9; the levels in between are worked out.
 const SKILLS = {
   speed: [1.4, 1.9, 2.7, 4.2, 5.9],     // the keeper: how fast it moves,
@@ -198,6 +200,7 @@ const SKILLS = {
   press: [0, -.1, -.25, -.45, -.6],     // and how far to the goal side they challenge
   shot: [11, 13, 16, 19, 22],       // attackers: how hard they shoot,
   solo: [6, 8, 10, 12, 14],          // one against one: how fast it runs into the ball,
+  reach: [.3, .35, .4, .45, .5],     // and how far its arms reach
   corner: [1, 2, 2.8, 3, 3.3],       // and how close to the post it aims
   pass: [.3, .4, .5, .6, .7],           // and how often they pass
   pen: [12, 15, 19, 21.5, 23],            // penalties: how hard they shoot,
@@ -545,7 +548,7 @@ function moveCpu(dt) {
   if (sideSize === 1 && timer <= 0 && ball.z < .7 && Math.hypot(ball.vx, ball.vz) < 13 && (ball.z < -L * .28 || Math.hypot(ball.x - cpu.x, ahead) < Math.hypot(ball.x - me.x, ball.z - me.z) + 1)) { // alone: go and get a loose ball, unless you will be there first
     const quick = lv.track + 1.2, soon = ball.x + ball.vx * .15, slope = ((cpu.spot || 0) - ball.x) / (L - ball.z);
     if (Math.hypot(ball.x - cpu.x, ahead) > 2.6) cpu.spot = (Math.random() < .3 ? 1 : -1) * Math.sign(me.x || 1) * lv.corner * SOLO_GOAL;   // a corner, mostly away from you
-    const line = clamp(soon - clamp(slope / .42, -.9, .9) * cpu.arms * sizeOf(cpu) + cpu.err * .12, -zone.x, zone.x);        // hit off the middle of the body it flies off to the side
+    const line = clamp(soon - clamp(slope / .42, -.9, .9) * armsOf(cpu) * sizeOf(cpu) + cpu.err * .12, -zone.x, zone.x);        // hit off the middle of the body it flies off to the side
     if (ahead < .5) { tx = soon + (Math.abs(soon - cpu.x) < 1.1 ? (cpu.x > soon ? 1.3 : -1.3) : 0); tz = ball.z - 1.8; }     // get behind it first
     else if (ahead < 2.6 && Math.abs(line - cpu.x) < .3 || ahead < 1) return run(cpu, clamp((line - cpu.x) * 12, -quick, quick), lv.solo, 90, dt);        // and run right through it
     else { tx = line; tz = ball.z - 1.8; }
@@ -561,11 +564,20 @@ function moveCpu(dt) {
   run(cpu, clamp((tx - cpu.x) * 10, -side, side), clamp((tz - cpu.z) * 10, -dash, dash), 60, dt);
 }
 
+// How far a player reaches to each side. Alone, the computer reaches less far
+const armsOf = p => p === cpu && sideSize === 1 && !pvp() ? skill().reach : p.arms;
+// Your shot in 1v1 bends a little towards the side of the goal that is open
+function helpAim() {
+  const goal = goalAt(-1), away = -L - ball.z, x = ball.x + ball.vx * away / ball.vz; if (ball.vz > -4 || Math.abs(x) > goal + 2.5) return;
+  const open = (cpu.x > 0 ? -1 : 1) * (goal - R - .5), dx = x + (open - x) * SOLO_HELP - ball.x, n = Math.hypot(ball.vx, ball.vz) / Math.hypot(dx, away);
+  ball.vx = dx * n; ball.vz = away * n;
+}
+
 // The harder a keeper runs at the ball, the harder it flies off.
 function touch(p) {
   if (p.mate && (owner === p.side || p.rest > 0)) return;  // teammates never block their own side
   if (p.mate && safe()) return;
-  const size = sizeOf(p), arms = p.mate && locked() ? 0 : p.arms * size + (p === cpu && linked() && !drill() ? Math.min(.8, net.late * LATE_REACH) : 0); // a locked pass is harder to cut out. A friend's keeper gets here late, so it reaches further
+  const size = sizeOf(p), arms = p.mate && locked() ? 0 : armsOf(p) * size + (p === cpu && linked() && !drill() ? Math.min(.8, net.late * LATE_REACH) : 0); // a locked pass is harder to cut out. A friend's keeper gets here late, so it reaches further
   const px = p.x + clamp(ball.x - p.x, -arms, arms);
   let nx = ball.x - px, nz = ball.z - p.z, d = Math.hypot(nx, nz);
   if (d >= BODY + R || ball.y - R > TALL * size) return;
@@ -600,6 +612,7 @@ function touch(p) {
   if (front && (v >= PASS || sideSize === 1)) {      // one against one every touch counts, and a harder one a bit more
     const boost = 1 + ((sideSize === 1 ? SOLO_POWER : p === me || pvp() ? MY_POWER : 1) * (has('fire', p.side) ? 1.35 : 1) - 1) * Math.min(1, v / PASS);
     ball.vx *= boost; ball.vz *= boost;
+    if (sideSize === 1 && p === me && !pvp()) helpAim();
   }
   if (into > 2) {
     ball.vy = Math.max(ball.vy, Math.min(6.5, into * (p.mate ? .1 : .24)));
@@ -669,7 +682,7 @@ function moveBall(dt) {
     if (Math.abs(ball.z) > L - 1.3 && Math.abs(ball.x) > wide - .2) ball.vz -= s * 7 * dt;
   }
   const v = Math.hypot(ball.vx, ball.vz);
-  if (v > TOP_SPEED) { ball.vx *= TOP_SPEED / v; ball.vz *= TOP_SPEED / v; }
+  const top = sideSize === 1 ? SOLO_TOP : TOP_SPEED; if (v > top) { ball.vx *= top / v; ball.vz *= top / v; }
 }
 
 const say = text => { $('shout').textContent = text; $('shout').className = text.length > 7 ? 'long' : ''; noteLeft = 0; };
