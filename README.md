@@ -4,7 +4,7 @@ A 3D soccer game that plays like Pong. Open `index.html` to play. Ten modes: Cla
 
 - **Computer:** arrow keys, WASD or the mouse to run around your box, Esc or P to pause
 - **Phone:** drag a finger anywhere to run
-- **Day or night:** tap the moon or sun on the home screen, choose it in Settings, or press N on a computer
+- **Day or night:** choose it in Settings (from the main menu or while paused), or press N on a computer
 
 Each team has a keeper and four outfield players. Touch the ball gently to pass to a teammate, or run at it to shoot yourself: the faster you run, the harder it flies.
 

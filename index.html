@@ -44,15 +44,13 @@ p{margin:0}
 #modes button[aria-pressed=true]{background:var(--blue);color:#fff}
 #games{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}#games button{background:#e6ebf4;padding:8px 2px;font-size:15px}#games button[aria-pressed=true]{background:var(--blue);color:#fff}
 #menu.ended #text{order:-1}#modes[hidden],#games[hidden],#quit[hidden],#sizes[hidden],#levels[hidden]{display:none}
-#quit,#again{background:#e6ebf4}#again[hidden],#aims[hidden],#map[hidden],#high[hidden]{display:none}
-#modes button.new{background:#ffe14d;color:var(--ink)}
+#quit,#again,#change,#opts{background:#e6ebf4}#again[hidden],#change[hidden],#opts[hidden],#text[hidden],#main[hidden],#aims[hidden],#map[hidden],#high[hidden]{display:none}
 #map:not([hidden])~#go{position:sticky;bottom:-6px;box-shadow:0 0 0 6px #fff}
 #aims{display:grid;gap:4px;justify-self:center;text-align:left;font-weight:700}#aims span,#info span{color:#b9c3d6;margin-right:8px}#aims .y{color:#e09a00}#info .y{color:#ffe14d}
 #map{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
 #map button{background:#e6ebf4;padding:4px 0;line-height:1.15;min-height:46px}#map small{display:block;font-size:12px;letter-spacing:.04em;color:#8b97ad}#map small b{color:#e09a00}
 #map button[aria-pressed=true]{background:var(--blue);color:#fff}#map button[aria-pressed=true] small{color:#a9c4f5}#map button[aria-pressed=true] small b{color:#ffe14d}
 #high{position:fixed;right:20px;bottom:calc(max(20px,5vh) + 84px);min-height:60px;padding:0 22px;border-radius:32px;background:#fff;font-size:18px;box-shadow:0 4px 14px #0004}#high[aria-pressed=true]{background:#ffe14d}
-#modes button.all{grid-column:1/-1}
 #go[hidden],#lobby[hidden],#lobby [hidden]{display:none}
 #lobby,#lobby>div{display:grid;gap:10px}
 #lobby .row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
@@ -91,28 +89,37 @@ p{margin:0}
 #sticks button span{pointer-events:none;position:relative}#shootKnob{position:absolute;inset:16px;border-radius:50%;border:2px solid #ffffff70;pointer-events:none}
 body.match #shout{inset:auto 0 auto;top:17%;font-size:clamp(28px,6vw,64px)}body.match #tip{bottom:auto;top:66px;font-size:15px;padding:7px 14px}body.match.play #info{display:none}
 @media (max-width:900px) and (max-height:500px){#board{line-height:36px}header{padding:8px 12px}nav button{min-height:36px;padding:4px 14px}.who{width:88px;padding-inline:7px;font-size:13px}#radar{width:112px}#hud{gap:8px;bottom:6px}body.match #tip{top:52px;font-size:13px}#menu{width:min(680px,100% - 24px);padding:12px 16px;gap:8px;max-height:calc(100% - 24px)}h1{font-size:26px}body.start #text{font-size:14px}body:not(.start) #menu{width:min(440px,100% - 24px)}body.match #card.big{top:30%;font-size:14px;padding:6px 16px}#modes button,#games button{min-height:36px;padding:4px 2px}}
-#modes{grid-template-columns:repeat(6,minmax(0,1fr))!important}#modes button{grid-column:span 2}#modes button.all{grid-column:span 3}#sticks.quiet>*{display:none}
+#modes{grid-template-columns:repeat(2,minmax(0,1fr))!important}#sticks.quiet>*{display:none}
 @media (min-width:560px) and (max-height:800px){
 body.start #menu{--row:clamp(34px,(100vh - 94px)/6,44px);width:min(700px,100% - 24px);grid-template-columns:1fr 1fr;grid-template-rows:minmax(var(--row),auto) repeat(5,var(--row));gap:8px 14px;padding-block:12px;align-content:start}
 body.start #modes{grid-area:2/1/span 5/1;grid-auto-rows:1fr;gap:8px 6px}body.start #modes button{height:auto!important}body.start #games{grid-area:2/1/span 5/1;grid-auto-rows:1fr;gap:8px 6px}body.start #games button{height:auto!important}
 body.start #text{grid-area:1/2;align-self:center;font-size:14px;line-height:1.3}body.start #teams[hidden]~#text,body.start #text:has(~#teams[hidden]){grid-row:1/span 2}
 body.start #teams{grid-area:2/2}body.start #sizes{grid-area:3/2}body.start #levels{grid-area:4/2/span 2/2;grid-template-rows:var(--row) var(--row);gap:8px 4px;align-items:stretch}body.start #levels b{align-self:center}body.start #go{grid-area:6/2}
 body.start #lobby{grid-area:4/2/span 3/2;gap:8px;align-content:start}body.start #lobbyStart{gap:8px;grid-template-rows:var(--row) var(--row)}body.start #lobby input{min-height:0;height:var(--row)}
-body.start #menu button:not(#home,#gear,#moon){min-height:0;height:var(--row);padding-block:0}}
-@media (max-width:720px) and (max-height:500px){body.start #text{font-size:12.5px!important;line-height:1.22!important}body.start #home,body.start #gear,body.start #moon{height:34px}body.start #title{min-height:0!important;font-size:24px!important}#who2{display:none}#hud{left:calc(50% - 34px)}}
+body.start #menu button:not(#home){min-height:0;height:var(--row);padding-block:0}}
+@media (max-width:720px) and (max-height:500px){body.start #text{font-size:12.5px!important;line-height:1.22!important}body.start #home{height:34px}body.start #title{min-height:0!important;font-size:24px!important}#who2{display:none}#hud{left:calc(50% - 34px)}}
 #go{position:sticky;bottom:-6px;box-shadow:0 0 0 6px #fff;z-index:1}
 @media (max-width:700px) and (orientation:portrait){body.match #board{line-height:36px;font-size:14px}body.match #board span{padding:0 7px}body.match #board b{min-width:30px;padding:0 6px;font-size:20px}h1{font-size:28px}#teams button{min-height:44px;padding:3px}body.match nav button{padding:4px 9px;font-size:14px;min-height:36px}body.match header{gap:6px;padding:10px}#hud.tall{top:56px}body.match #tip{top:auto;bottom:252px;font-size:14px}body.match #card{bottom:260px}body.match #card.big{bottom:auto;top:34%}#sticks:not(.x) #stick{bottom:120px;left:92px}#sticks [data-b=shoot]{bottom:56px}#sticks [data-b=pass]{bottom:70px}#sticks [data-b=thru],#sticks [data-b=skill]{bottom:166px}}
 #info .f{font-weight:500}
-#modes button.new[aria-pressed=true]{background:var(--blue);color:#fff}header{z-index:2}#menu{z-index:3}
-#home,#gear,#moon{min-height:0;position:sticky;top:0;z-index:2;grid-area:1/1;justify-self:start;align-self:start;display:grid;place-items:center;width:44px;height:44px;padding:0;background:#e6ebf4}#gear{justify-self:end}#home[hidden],#gear[hidden],#moon[hidden]{display:none}#moon .s,.night #moon .m{display:none}.night #moon .s{display:inline}@media (min-width:640px){#title{font-size:31px}}#title{grid-area:1/1;align-self:center}#title{padding-inline:50px;min-height:44px;align-content:center}@media (max-width:700px) and (orientation:portrait){#home,#gear,#moon{width:42px;height:36px;margin-block:-4px;align-self:center}#title{min-height:28px}#menu{gap:7px!important}#menu #go{min-height:48px}}
+header{z-index:2}#menu{z-index:3}
+#home{min-height:0;position:sticky;top:0;z-index:2;grid-area:1/1;justify-self:start;align-self:start;display:grid;place-items:center;width:44px;height:44px;padding:0;background:#e6ebf4}#home[hidden]{display:none}@media (min-width:640px){#title{font-size:31px}}#title{grid-area:1/1;align-self:center}#title{padding-inline:50px;min-height:44px;align-content:center}@media (max-width:700px) and (orientation:portrait){#home{width:42px;height:36px;margin-block:-4px;align-self:center}#title{min-height:28px}#menu{gap:7px!important}#menu #go{min-height:48px}}
 #menu.tuning>*:not(#settings,#home,#title){display:none!important}#settings{display:grid;gap:10px}#settings[hidden]{display:none}#settings h2{margin:4px 0 -2px;font-size:16px;text-align:left}#settings p{margin:0;min-height:2.6em;font-size:15px;line-height:1.3}
 #angles,#hours{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}#hours{grid-template-columns:repeat(2,minmax(0,1fr))}#angles button,#hours button,#sound2{min-height:44px;padding:4px;font-size:15px;background:#e6ebf4;color:var(--ink)}#angles button[aria-pressed=true],#hours button[aria-pressed=true]{background:var(--blue);color:#fff}#done{background:var(--red);color:#fff;min-height:50px;font-size:19px}
 @media (max-height:500px){#settings{gap:7px}#settings h2{display:none}#settings p{min-height:0}#angles button,#hours button,#sound2,#done{min-height:40px}#settings{grid-template-columns:3fr 2fr}#settings>*{grid-column:1/-1}#hours{grid-column:1}#sound2{grid-column:2}}
+/* the main menu: a big title and a list of buttons over the stadium. No score until a game starts */
+body.off header,body.off #info{display:none}#main{display:grid;gap:10px}
+#menu.front{top:0;bottom:0;max-height:none;background:none;width:min(360px,100% - 40px);align-content:center;gap:clamp(14px,4vh,34px)!important;padding:16px 0!important}
+.front #title{padding:0;font-size:clamp(48px,14vw,76px)!important;line-height:.95;color:#fff;-webkit-text-stroke:.1em var(--ink);paint-order:stroke fill}
+#main button{min-height:54px;font-size:19px;box-shadow:0 4px 14px #0004}#main #play{background:var(--red);color:#fff;min-height:66px;font-size:26px}#main button:focus-visible{outline:4px solid #ffe14d;outline-offset:2px}
+.front #text{padding:10px 16px;border-radius:12px;background:var(--ink);color:#fff;font-weight:700}
+@media (max-height:500px){#menu.front{width:min(560px,100% - 40px)}.front #title{font-size:clamp(40px,15vh,56px)!important}#main{grid-template-columns:1fr 1fr}#main #play{grid-column:1/-1;min-height:58px}#main button{min-height:50px;font-size:17px;padding:4px}}
+body.off #menu:not(.front){max-height:calc(100% - 20px)}
+@media (max-width:350px){#menu:not(.front) #title{font-size:23px}#menu:not(.front){padding:10px 14px!important}#games button,#modes button{font-size:13px}#text{font-size:14px;line-height:1.3}#map button{font-size:14px}#map small{font-size:10px;letter-spacing:0}#board span{padding:0 7px}nav button{padding:8px 10px}}
 /* darker corners, and at night a little lamp haze from the top corners */
 #mood{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 58%,#0a122430 100%)}.night #mood{background:radial-gradient(55% 42% at 6% -6%,#cfdcff2b,transparent),radial-gradient(55% 42% at 94% -6%,#cfdcff2b,transparent),radial-gradient(ellipse at center,transparent 52%,#02050d73 100%)}
 </style>
 </head>
-<body>
+<body class="off">
 <canvas id="view" role="img" aria-label="3D soccer pitch"></canvas><div id="mood" aria-hidden="true"></div>
 <header>
   <div id="board"><span id="clock" hidden></span><span class="r" id="name1">You</span><b id="us">0</b><b id="them">0</b><span class="b" id="name2">CPU</span></div>
@@ -127,20 +134,20 @@ body.start #menu button:not(#home,#gear,#moon){min-height:0;height:var(--row);pa
 <div id="card" hidden></div>
 <div id="sticks" hidden><div id="stick"><i id="knob"></i></div><button data-b="skill"><span>Skill</span></button><button data-b="thru"><span>Through</span></button><button data-b="pass"><span>Pass</span></button><button data-b="shoot"><i id="shootKnob"></i><span>Shoot</span></button></div>
 <div id="tip"></div>
-<section id="menu">
+<section id="menu" class="front">
   <button id="home" aria-label="Back to the home screen" hidden><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4 7 12l8 8"/></svg></button>
-  <button id="moon" aria-label="Day or night"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="m" d="M20 14.6A8.4 8.4 0 1 1 9.4 4 6.8 6.8 0 0 0 20 14.6z"/><path class="s" d="M12 7.6a4.4 4.4 0 1 0 0 8.8 4.4 4.4 0 0 0 0-8.8zM12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button><button id="gear" aria-label="Settings"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
   <h1 id="title">Soccer pong</h1>
+  <div id="main"><button id="play">Play</button><button data-m="hero">Hero levels</button><button data-m="online">Play a friend online</button><button data-m="duel">2 players, one screen</button><button data-set>Settings</button></div>
   <div id="settings" hidden><h2>Camera</h2><div id="angles" role="group" aria-label="Camera"></div><p id="angleText"></p><h2>Time of day</h2><div id="hours" role="group" aria-label="Time of day"><button data-h="day">Day</button><button data-h="night">Night</button></div><h2>Sound</h2><button id="sound2"></button><button id="done">Done</button></div>
-  <div id="modes" role="group" aria-label="Game mode"><button data-m="classic">Classic</button><button data-m="timed">Timed</button><button data-m="pens">Penalties</button><button data-m="survival">Survival</button><button data-m="targets">Targets</button><button data-m="power">Power-ups</button><button data-m="cup">Tournament</button><button data-m="crazy">Crazy</button><button data-m="duel">2 players</button><button data-m="hero" class="all new">Hero levels</button><button data-m="online" class="all">Play a friend online</button></div>
+  <div id="modes" role="group" aria-label="Game mode" hidden><button data-m="classic">Classic</button><button data-m="timed">Timed</button><button data-m="pens">Penalties</button><button data-m="survival">Survival</button><button data-m="targets">Targets</button><button data-m="power">Power-ups</button><button data-m="cup">Tournament</button><button data-m="crazy">Crazy</button></div>
   <div id="games" role="group" aria-label="Game to play online" hidden><button data-g="classic">Classic</button><button data-g="timed">Timed</button><button data-g="pens">Penalties</button><button data-g="survival">Survival</button><button data-g="targets">Targets</button><button data-g="power">Power-ups</button><button data-g="cup">Tournament</button><button data-g="crazy">Crazy</button><button data-g="hero">Hero levels</button></div>
-  <p id="text">Move your keeper with the arrow keys, mouse or a finger. When a teammate has the ball, shoot or pass it on. First to 5 goals wins.</p>
+  <p id="text" hidden>Move your keeper with the arrow keys, mouse or a finger. When a teammate has the ball, shoot or pass it on. First to 5 goals wins.</p>
   <div id="facts" hidden></div>
   <div id="teams" hidden><button id="mine"></button>v<button id="theirs"></button></div>
   <div id="aims" hidden></div>
   <div id="map" role="group" aria-label="Level" hidden></div>
-  <div id="sizes" role="group" aria-label="Players on each team"><button data-n="1">1v1</button><button data-n="3">3v3</button><button data-n="5">5v5</button></div>
-  <div id="levels" role="group" aria-label="Computer level"><b id="levelName"></b><button data-l="1">1</button><button data-l="2">2</button><button data-l="3">3</button><button data-l="4">4</button><button data-l="5">5</button><button data-l="6">6</button><button data-l="7">7</button><button data-l="8">8</button><button data-l="9">9</button></div>
+  <div id="sizes" role="group" aria-label="Players on each team" hidden><button data-n="1">1v1</button><button data-n="3">3v3</button><button data-n="5">5v5</button></div>
+  <div id="levels" role="group" aria-label="Computer level" hidden><b id="levelName"></b><button data-l="1">1</button><button data-l="2">2</button><button data-l="3">3</button><button data-l="4">4</button><button data-l="5">5</button><button data-l="6">6</button><button data-l="7">7</button><button data-l="8">8</button><button data-l="9">9</button></div>
   <div id="lobby" hidden>
     <div id="lobbyStart"><button id="create">Create a game</button>
       <div class="row"><input id="friendCode" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Code" aria-label="Your friend's code"><button id="join">Join</button></div></div>
@@ -148,13 +155,15 @@ body.start #menu button:not(#home,#gear,#moon){min-height:0;height:var(--row);pa
     <div id="note" role="status"></div>
     <button id="cancel" hidden>Cancel</button>
   </div>
-  <button id="go">Kick off</button>
+  <button id="go" hidden>Kick off</button>
   <button id="again" hidden>Play this level again</button>
+  <button id="change" hidden>Change game</button>
+  <button id="opts" data-set hidden>Settings</button>
   <button id="quit" hidden>Main menu</button>
 </section>
 <script src="three.min.js"></script>
 <script>window.THREE || document.write('<script src="three.min.js?again"><\/script>')</script>
-<script>window.THREE || (document.getElementById('text').textContent = 'The game did not load. Check your connection and reload the page.')</script>
+<script>window.THREE || (document.getElementById('text').hidden = false, document.getElementById('text').textContent = 'The game did not load. Check your connection and reload the page.')</script>
 <script>
 {
 // ---- Settings: easy things to change ----
@@ -858,7 +867,7 @@ function endNet(text = '') {
     if (old.open && old.relayed) old.conn.close();
     old.relays.forEach(r => r.close()); if (old.peer) old.peer.destroy();
   }
-  if (mode === 'online' || old && old.open) { mode = 'online'; menu(); note(text); }
+  if (mode === 'online' || old && old.open) { mode = 'online'; front = false; menu(); note(text); }
 }
 // A tiny client for MQTT, the language of the message services: join one channel, send to another
 function relay(url, listen, hear, ready) {
@@ -967,6 +976,8 @@ function newCode() {
   const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   return [...crypto.getRandomValues(new Uint8Array(5))].map(n => letters[n % 32]).join('');
 }
+let front = true;                // the main menu is on the screen, not one of the pages behind it
+let lastGame = 'classic', broken = ''; // the game you last picked behind Play, and what went wrong if the game could not load
 let leaving = false;             // online, the match keeps going while you decide whether to leave
 let versus = 'classic', invited = false; // the game you picked to play online, and whether you came here through a friend's link
 
@@ -1875,14 +1886,16 @@ function show() {
   const paused = state === 'paused';
   $('menu').hidden = state === 'playing' && !leaving;
   $('pause').disabled = state !== 'playing';
-  const lobby = mode === 'online' && state === 'menu', busy = net !== null, hero = mode === 'hero' && !linked();
+  const home = front && state === 'menu', lobby = mode === 'online' && state === 'menu', busy = net !== null, hero = mode === 'hero' && !linked();
   $('pause').textContent = withFriend() ? 'Leave' : 'Pause';
-  $('go').hidden = lobby; $('lobby').hidden = !lobby || inClaude();
-  const picks = !inClaude() && !invited && (lobby ? !busy : state === 'over' && linked() && !guest() && !(mode === 'cup' && Math.max(...net.wins) < 2)); // the host picks the game, also after one has ended
+  $('main').hidden = !home; $('text').hidden = home && !broken;
+  $('go').hidden = lobby || home; $('lobby').hidden = !lobby || inClaude();
+  const picks = !home && !inClaude() && !invited && (lobby ? !busy : state === 'over' && linked() && !guest() && !(mode === 'cup' && Math.max(...net.wins) < 2)); // the host picks the game, also after one has ended
   $('games').hidden = !picks; for (const b of $('games').children) b.setAttribute('aria-pressed', b.dataset.g === versus);
   $('lobbyStart').hidden = busy; $('create').hidden = invited; $('cancel').hidden = !busy; $('lobbyWait').hidden = !(busy && net.role === 'host' && $('code').textContent === net.code);
   const done = isMatch() && state === 'over';
-  $('modes').hidden = paused || done || champion() || leaving || busy || hero || lobby; $('quit').hidden = !$('modes').hidden || lobby; $('levels').hidden = done || mode === 'cup' || hero || pvp();
+  $('modes').hidden = state !== 'menu' || home || hero || lobby || mode === 'duel'; $('quit').hidden = state === 'menu'; $('levels').hidden = $('modes').hidden || mode === 'cup';
+  $('opts').hidden = !paused && !leaving; $('change').hidden = state !== 'over' || hero || pvp();
   $('quit').textContent = hero && state !== 'menu' ? 'All levels' : 'Main menu'; $('again').hidden = !hero || state !== 'over';
   $('aims').hidden = !hero; $('map').hidden = !hero || state !== 'menu';
   if (hero) {
@@ -1892,12 +1905,11 @@ function show() {
       + '<small>' + starsOf(n).map(on => on ? '<b>\u2605</b>' : '\u2605').join('') + '</small></button>').join('');
   }
   for (const b of $('modes').children) b.setAttribute('aria-pressed', b.dataset.m === mode);
-  $('sizes').hidden = withFriend() ? !picks || versus === 'pens' || versus === 'targets' || versus === 'hero' : done || drill() || hero || paused || champion();
+  $('sizes').hidden = withFriend() ? !picks || versus === 'pens' || versus === 'targets' || versus === 'hero' : state !== 'menu' || home || drill() || hero;
   for (const b of $('sizes').querySelectorAll('button')) b.setAttribute('aria-pressed', +b.dataset.n === players);
   $('levelName').textContent = 'CPU level ' + level + ': ' + ['', 'Beginner', 'Very easy', 'Easy', 'Fair', 'Normal', 'Tricky', 'Hard', 'Expert', 'Unbeatable?'][level];
   for (const b of $('levels').querySelectorAll('button')) {
     b.setAttribute('aria-pressed', +b.dataset.l === level);
-    b.disabled = paused;
   }
   const extra = record ? ' New best!' : ' Your best is ' + bestNow() + '.';
   const cupNow = CUP[round], next = CUP[round + 1], score = 'Final score ' + us + ' to ' + them + '.';
@@ -1914,15 +1926,15 @@ function show() {
     menu: hero ? ['Level ' + (H.n + 1), HERO[H.n].t + '. ' + HERO[H.n].s, 'Play level ' + (H.n + 1)] 
       : lobby ? ['Play online', inClaude() ? 'Online games do not work inside Claude. Open the game on its own website to play a friend online.' : invited ? 'Your friend has picked the game. You two play against each other, each on your own phone or computer.' : busy && net.role === 'guest' ? 'You two play against each other, each on your own phone or computer.'
         : gameName(versus) + ': ' + ONLINE[versus] + (busy ? '' : ' Create the game and send your friend the link, or type in their code.'), '']
-      : ['Soccer pong', sideSize === 1 && ABOUT1[mode] || ABOUT[mode], 'Kick off'],
+      : [home ? 'Soccer pong' : mode === 'duel' ? '2 players' : 'Pick a game', sideSize === 1 && ABOUT1[mode] || ABOUT[mode], 'Kick off'],
     paused: ['Paused', hero ? HERO[H.n].s : isMatch() ? (touching ? 'Left thumb: run. Right thumb: hold Shoot and drag to aim. Tap Pass, or hold it for a high ball.' : 'Arrows or WASD run, Shift sprints. E passes (hold for a high ball), Q through ball, Space shoots, F skill move. Defending: Space tackles, Q slides, E switches player.') : 'Press Space or Resume to carry on.', 'Resume'],
     over: [...ended, linked() ? mode === 'cup' && Math.max(...net.wins) < 2 ? 'Play game ' + (net.wins[0] + net.wins[1] + 1) : guest() || versus === mode ? 'Play again' : 'Play ' + gameName(versus) : hero ? last ? 'Play again' : 'Next level' : mode === 'cup' && us > them && next ? 'Play the ' + next.stage.toLowerCase() : 'Play again'],
     playing: ['Leave the game?', 'The match is still going. If you leave, it ends for your friend too.', 'Keep playing']
   }[state];
-  document.body.className = (state === 'menu' && !($('modes').hidden && $('games').hidden) && mode !== 'hero' ? 'start ' : '') + (isMatch() ? state === 'playing' ? 'match play' : 'match' : '');
-  $('menu').classList.toggle('tuning', tuning); $('menu').classList.toggle('ended', state === 'over'); $('settings').hidden = !tuning; if (tuning) { document.body.classList.remove('start'); for (const b of $('hours').children) b.setAttribute('aria-pressed', b.dataset.h === hour); $('angles').innerHTML = ANGLES.map(([id, name]) => '<button data-a="' + id + '" aria-pressed="' + (id === angle) + '">' + name + '</button>').join(''); $('angleText').textContent = ANGLES.find(q => q[0] === angle)[2] + (matchMedia('(pointer: coarse)').matches ? '' : ' While you play, press C to change it, or N for day and night.'); $('sound2').textContent = muted ? 'Sound is off' : 'Sound is on'; }
-  $('home').setAttribute('aria-label', tuning ? 'Back' : 'Back to the home screen');
-  $('home').hidden = !tuning && !$('modes').hidden; $('moon').hidden = tuning || !$('home').hidden; $('moon').setAttribute('aria-label', hour === 'day' ? 'Play at night' : 'Play by day'); $('title').textContent = tuning ? 'Settings' : a; $('text').textContent = b; if (!$('go').disabled) $('go').textContent = c; // waiting for the players: leave the label alone
+  document.body.className = (state === 'menu' ? 'off ' : '') + (state === 'menu' && !($('modes').hidden && $('games').hidden) ? 'start ' : '') + (isMatch() ? state === 'playing' ? 'match play' : 'match' : '');
+  $('menu').classList.toggle('front', home && !tuning); $('menu').classList.toggle('tuning', tuning); $('menu').classList.toggle('ended', state === 'over'); $('settings').hidden = !tuning; if (tuning) { document.body.classList.remove('start'); for (const b of $('hours').children) b.setAttribute('aria-pressed', b.dataset.h === hour); $('angles').innerHTML = ANGLES.map(([id, name]) => '<button data-a="' + id + '" aria-pressed="' + (id === angle) + '">' + name + '</button>').join(''); $('angleText').textContent = ANGLES.find(q => q[0] === angle)[2] + (matchMedia('(pointer: coarse)').matches ? '' : ' While you play, press C to change it, or N for day and night.'); $('sound2').textContent = muted ? 'Sound is off' : 'Sound is on'; }
+  $('home').setAttribute('aria-label', tuning ? 'Back' : 'Back to the main menu');
+  $('home').hidden = home && !tuning; $('title').textContent = tuning ? 'Settings' : a; $('text').textContent = broken || b; if (!$('go').disabled) $('go').textContent = c; // waiting for the players: leave the label alone
 }
 // ---- Hero: 30 short attacks. The game waits while you draw each pass or shot, then everyone moves. ----
 // red: your players, the first one has the ball. Each is [x, z, then a spot to run to on every kick: [x, z], ...]
@@ -2137,6 +2149,7 @@ function newGame() {
 function go() {
   if (tuning) { tuning = false; return show(); }
   if (leaving) { leaving = false; return show(); }
+  if (front && state === 'menu') return openPage(lastGame);
   wakeSound();
   if (withFriend()) {
     if (!linked() || state !== 'over') return;
@@ -2146,6 +2159,19 @@ function go() {
   if (mode === 'hero' && state === 'over' && H.n < HERO.length - 1) H.n++;
   if (state === 'menu' || state === 'over') newGame();
   state = 'playing'; keys = {}; keys2 = {}; show();
+}
+// From the main menu to a page behind it, and back
+function openPage(m) {
+  if (net) endNet();
+  invited = false; if (m === 'online' && ONLINE[lastGame]) versus = lastGame;
+  if (ABOUT[m] && m !== 'duel' && m !== 'hero') lastGame = m;
+  mode = m; note(''); front = false;
+  if (mode === 'hero') { const n = HERO.findIndex((_, i) => !starsOf(i)[0]); H.n = n < 0 ? 0 : n; }
+  menu(); $('menu').scrollTop = 0;
+}
+function mainMenu() {
+  if (net) endNet();
+  invited = false; mode = lastGame; note(''); front = true; menu(); $('menu').scrollTop = 0;
 }
 function pause() { if (withFriend()) { leaving = state === 'playing'; return show(); } if (state === 'playing') { state = 'paused'; show(); } }
 // Back to the menu, with everyone in their places
@@ -2187,7 +2213,7 @@ THREE.ColorManagement.legacyMode = false; // work in real light, not screen colo
 let renderer = null;
 try { renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: !window.WebGL2RenderingContext }); }
 catch {
-  $('text').textContent = 'This game needs 3D graphics (WebGL), which this browser has turned off. Try another browser.';
+  $('text').textContent = broken = 'This game needs 3D graphics (WebGL), which this browser has turned off. Try another browser.';
   $('go').disabled = true;
 }
 function build() {
@@ -3379,7 +3405,7 @@ function build() {
       const down = i => !!c.buttons[i]?.pressed || c.buttons[i]?.value > .4, lx = c.axes[0] || 0, ly = c.axes[1] || 0, rx = c.axes[2] || 0, ry = c.axes[3] || 0;
       if (Math.hypot(lx, ly) > .2) { x = lx; y = -ly; padSeen = true; } if (down(12)) y = 1; if (down(13)) y = -1; if (down(14)) x = -1; if (down(15)) x = 1;
       padNow = { pass: down(0) || down(4), shoot: down(1), high: down(2), thru: down(3), run: down(5) || down(7), skill: Math.hypot(rx, ry) > .7, start: down(9) }; if (Object.values(padNow).some(Boolean)) padSeen = true;
-      if (padNow.start && !old.start) { if (state === 'playing') pause(); else if (!$('go').disabled && !$('go').hidden) go(); }
+      if (padNow.start && !old.start) { if (state === 'playing') pause(); else if (!$('go').disabled && (front || !$('go').hidden)) go(); }
       else if (padNow.pass && !old.pass && state !== 'playing' && !justEnded() && !$('go').disabled && !$('go').hidden && isMatch()) go();
     }
     if (!isMatch()) return;
@@ -3638,7 +3664,7 @@ function build() {
 if (renderer) {
   $('go').disabled = true; $('go').textContent = 'Loading players...';
   loadScript('people.js').then(build).then(() => { $('go').disabled = false; show(); })
-    .catch(e => { console.error(e); $('go').textContent = 'Could not load'; $('text').textContent = 'The players did not load. Check your connection and reload the page.'; });
+    .catch(e => { console.error(e); $('go').textContent = 'Could not load'; broken = 'The players did not load. Check your connection and reload the page.'; show(); });
 }
 
 // ---- Controls ----
@@ -3649,7 +3675,12 @@ addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const blue = mode === 'duel', typing = e.target.tagName === 'INPUT';
   if (typing) { if (e.code === 'Enter') $('join').click(); return; }
+  if ((tuning || state === 'menu' || state === 'paused') && /^Arrow/.test(e.code)) {   // in the menus the arrow keys walk over the buttons
+    const list = menuButtons(), at = list.indexOf(document.activeElement), by = /Up|Left/.test(e.code) ? -1 : 1;
+    e.preventDefault(); list[at < 0 ? (by > 0 ? 0 : list.length - 1) : (at + by + list.length) % list.length]?.focus(); return;
+  }
   if (tuning) { if (e.code === 'Escape') { e.preventDefault(); settle1(); } return; }
+  if (e.code === 'Escape' && state === 'menu' && !front && !net) return mainMenu();
   if (e.code === 'KeyN' && !e.repeat && state === 'playing') return setHour(hour === 'day' ? 'night' : 'day');
   if (e.code === 'KeyC' && !e.repeat && state === 'playing') { setAngle(ANGLES[(ANGLES.findIndex(q => q[0] === angle) + 1) % ANGLES.length][0]); return; }
   if (isMatch() && state === 'playing' && PRESS[e.code]) { e.preventDefault(); if (document.activeElement?.tagName === 'BUTTON') document.activeElement.blur(); typed[PRESS[e.code]] = true; touching = false; return; }
@@ -3682,16 +3713,19 @@ $('back').onclick = e => { e.currentTarget.blur(); if (aiming() === 1 || mode ==
 $('go').onclick = e => { go(); e.currentTarget.blur(); };
 $('pause').onclick = e => { pause(); e.currentTarget.blur(); };
 $('sound').onclick = e => { muted = !muted; e.currentTarget.textContent = muted ? 'Unmute' : 'Mute'; e.currentTarget.blur(); };
-$('quit').onclick = () => { if (net) return endNet(); if (mode === 'hero' && state === 'menu') mode = 'classic'; menu(); };
+// Picked with the keyboard: go on to the first button of the new page
+const land = e => { if (!e.detail) { const list = menuButtons(); (list.find(b => b.id === 'go') || list.find(b => b.id !== 'home'))?.focus(); } };
+const menuButtons = () => [...$('menu').querySelectorAll('button')].filter(b => !b.disabled && b.getClientRects().length);
+$('quit').onclick = e => { if (mode === 'hero' && !linked()) menu(); else mainMenu(); land(e); };
+$('change').onclick = e => { menu(); land(e); };
 const settle1 = () => { tuning = false; show(); };
-$('gear').onclick = () => { tuning = true; show(); $('menu').scrollTop = 0; };
-$('done').onclick = settle1;
+for (const b of document.querySelectorAll('[data-set]')) b.onclick = e => { tuning = true; show(); $('menu').scrollTop = 0; land(e); };
+$('done').onclick = e => { settle1(); land(e); };
 $('angles').onclick = e => { if (e.target.dataset.a) { setAngle(e.target.dataset.a); show(); $('angles').querySelector('[data-a=' + angle + ']').focus({ preventScroll: true }); } };
-$('moon').onclick = () => { setHour(hour === 'day' ? 'night' : 'day'); show(); };
 $('hours').onclick = e => { if (e.target.dataset.h) { setHour(e.target.dataset.h); show(); } };
 $('sound2').onclick = () => { $('sound').click(); show(); };
-// Back to the home screen from anywhere: levels, online, pause or the end of a game
-$('home').onclick = () => { if (tuning) return settle1(); if (net) endNet(); invited = false; if (mode === 'hero' || mode === 'online') mode = 'classic'; note(''); menu(); $('menu').scrollTop = 0; };
+// Back to the main menu from anywhere: levels, online, pause or the end of a game
+$('home').onclick = e => { if (tuning) settle1(); else mainMenu(); land(e); };
 $('again').onclick = () => { newGame(); state = 'playing'; show(); };
 $('map').onclick = e => { const b = e.target.closest('button'); if (b && !b.disabled) { H.n = +b.dataset.n; show(); $('map').querySelector('[data-n="' + H.n + '"]').focus({ preventScroll: true }); } };
 $('high').onclick = e => { if (heroOn()) { H.high = !H.high; if (H.redraw) H.redraw(); } e.currentTarget.blur(); };
@@ -3713,7 +3747,9 @@ $('copy').onclick = async () => {
   catch { note('Send your friend this link: ' + link); }
 };
 $('games').onclick = e => { if (e.target.dataset.g) { versus = e.target.dataset.g; note(''); show(); } };
-$('modes').onclick = e => { if (e.target.dataset.m) { if (net) endNet(); invited = false; if (e.target.dataset.m === 'online' && ONLINE[mode]) versus = mode; mode = e.target.dataset.m; note(''); if (mode === 'hero') { const n = HERO.findIndex((_, i) => !starsOf(i)[0]); H.n = n < 0 ? 0 : n; } menu(); $('menu').scrollTop = 0; } };
+$('modes').onclick = e => { if (e.target.dataset.m) { openPage(e.target.dataset.m); } };
+$('play').onclick = e => { openPage(lastGame); land(e); };
+$('main').onclick = e => { if (e.target.dataset.m) { openPage(e.target.dataset.m); land(e); } };
 $('mine').onclick = () => { do mine = (mine + 1) % TEAMS.length; while (mine === theirs); show(); };
 $('theirs').onclick = () => { do theirs = (theirs + 1) % TEAMS.length; while (mine === theirs); show(); };
 $('sizes').onclick = e => { if (e.target.dataset.n) { players = +e.target.dataset.n; try { localStorage.setItem('soccer-size', players); } catch {} if (state === 'menu') menu(); else show(); } };
@@ -3726,11 +3762,13 @@ const hot = window.claude?.hot;
 hot?.snapshot(() => ({ us, them, level, state, mode: withFriend() ? 'online' : mode, clock, elapsed, kicks, round, players }));
 function start(d) {
   const invite = /^#join-([a-z0-9]{5})$/i.exec(location.hash);
-  if (invite) { mode = 'online'; invited = true; $('friendCode').value = invite[1].toUpperCase(); note('Your friend invited you. Press Join to play!'); }
+  if (invite) { mode = 'online'; front = false; invited = true; $('friendCode').value = invite[1].toUpperCase(); note('Your friend invited you. Press Join to play!'); }
   else if (d?.level) {
     ({ us, them, level, state, mode = 'classic', clock = 0, elapsed = 0, kicks = kicks, round = 0, players = players } = d); if (!LEVELS[level] || level < 1) level = 3;
     if (mode === 'match') mode = 'classic';
-    if (mode === 'online' || mode === 'hero') state = 'menu';
+    if (mode === 'online' || mode === 'hero') { state = 'menu'; mode = 'classic'; }
+    if (ABOUT[mode] && mode !== 'duel') lastGame = mode;
+    front = state === 'menu';
     if (state === 'playing' || state === 'paused') {
       if (!drill() && mode !== 'timed' && mode !== 'survival' && Math.max(us, them) >= goalsToWin()) state = 'over';
       else { state = 'paused'; if (mode === 'crazy') newRule(); if (drill()) nextKick(); else serve(1); }
