@@ -2291,7 +2291,7 @@ function netSound(v) { play('net', 2, clamp(v / 22, .3, .9), { x: ball.x, z: bal
 // ---- 3D scene ----
 let wide0 = 0, high0 = 0;           // the size of the picture on the screen
 THREE.ColorManagement.legacyMode = false; // work in real light, not screen colours
-let renderer = null;
+let renderer = null, signSeen; const signed = new Promise(ok => { signSeen = ok; });            // building the game keeps a phone busy, so that waits until the maker's sign has been seen
 try { renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: !window.WebGL2RenderingContext }); }
 catch {
   $('text').textContent = broken = 'This game needs 3D graphics (WebGL), which this browser has turned off. Try another browser.';
@@ -3773,7 +3773,7 @@ function build() {
 }
 if (renderer) {
   $('go').disabled = true; $('go').textContent = 'Loading players...';
-  loadScript('people.js').then(build).then(() => { $('go').disabled = false; show(); })
+  loadScript('people.js').then(() => signed).then(build).then(() => { $('go').disabled = false; show(); })
     .catch(e => { console.error(e); $('go').textContent = 'Could not load'; broken = 'The players did not load. Check your connection and reload the page.'; show(); });
 }
 
@@ -3869,12 +3869,14 @@ $('theirs').onclick = () => { do theirs = (theirs + 1) % TEAMS.length; while (mi
 $('sizes').onclick = e => { if (e.target.dataset.n) { players = +e.target.dataset.n; try { localStorage.setItem('soccer-size', players); } catch {} if (state === 'menu') menu(); else show(); } };
 $('levels').onclick = e => { if (e.target.dataset.l) { level = +e.target.dataset.l; try { localStorage.setItem('soccer-level', level); } catch {} show(); } };
 // The opening: the maker's sign, then three seconds of loading, longer if the game is not ready yet
-let skipMaker = () => {};
+let skipMaker = () => {}; const calm1 = matchMedia('(prefers-reduced-motion: reduce)').matches;
 function opening() {
-  const box = $('intro'), wait = ms => new Promise(ok => setTimeout(ok, ms)); if (!box) return; $('menu').inert = true;
+  const box = $('intro'), wait = ms => new Promise(ok => setTimeout(ok, ms)); if (!box) return signSeen(); $('menu').inert = true;
   const ready = async () => { while ($('go').disabled && !broken) await wait(60); };
   (async () => {
-    await Promise.race([wait(2300), new Promise(ok => { skipMaker = ok; box.onclick = ok; })]);
+    // First the whole sign has to be on the screen, however slow the device is. Then it stays for a moment. A tap shortens only that
+    const name = $('maker').querySelector('b'); await Promise.race([calm1 ? wait(300) : new Promise(ok => { name.onanimationend = ok; }), wait(7000)]); await new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)));
+    await Promise.race([wait(1700), new Promise(ok => { skipMaker = ok; box.onclick = ok; })]); signSeen();
     box.classList.add('load'); await Promise.all([wait(2700), ready()]); box.classList.add('full'); await wait(300);
     $('menu').inert = false; box.classList.add('gone'); await wait(450); box.remove();
   })();
@@ -3899,7 +3901,7 @@ function start(d) {
       else { state = 'paused'; if (mode === 'crazy') newRule(); if (drill()) nextKick(); else serve(1); }
     }
   }
-  if (d?.level) $('intro')?.remove(); else opening();
+  if (d?.level) { $('intro')?.remove(); signSeen(); } else opening();
   setTeams(); lineUp(); show();
 }
 if (hot?.ready) hot.ready(start); else start(hot?.data);
