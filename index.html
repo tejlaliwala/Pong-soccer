@@ -676,7 +676,7 @@ function touch(p) {
   }
   if (into > 2) {
     ball.vy = Math.max(ball.vy, Math.min(6.5, into * (p.mate ? .1 : .24)));
-    p.kick = 1; thump(110 + into * 5, clamp(into / 22, .15, .8));
+    p.kick = 1; thump(150 + Math.min(into, 30) * 2, clamp(into / 22, .15, .8));
     if (p === cpu) aimCpu();
   }
 }
@@ -892,7 +892,7 @@ function heed(m) {
   if (us !== num(m.them) || them !== num(m.us)) { us = num(m.them); them = num(m.us); showScore(); cheer = 1.8; }
   for (const q of Array.isArray(m.noises) ? m.noises : []) if (Array.isArray(q) && q[0] > net.noise) {
     net.noise = q[0];
-    if (q[1] === 'thump') thump(clamp(num(q[2], 900), 40, 900), clamp(num(q[3]), .02, .8)); else if (q[1] === 'whistle') whistle(); else if (q[1] === 'roar') roar(); else if (q[1] === 'chime') chime();
+    if (q[1] === 'thump') thump(clamp(num(q[2], 900), 40, 900), clamp(num(q[3]), .02, .8)); else if (q[1] === 'whistle') whistle(); else if (q[1] === 'end') whistle(true); else if (q[1] === 'roar') roar(q[2] !== 0); else if (q[1] === 'chime') chime();
   }
   const now = m.over ? 'over' : 'playing';
   if (state !== now) { state = now; show(); }
@@ -1045,7 +1045,7 @@ function finish() {
   state = 'over'; party = racing() ? Math.sign(us - them) : mode === 'targets' || us > them ? 1 : -1;
   if (champion() && !linked()) { best.cups = (best.cups || 0) + 1; try { localStorage.setItem('soccer-best', JSON.stringify(best)); } catch {} }
   if (champion() || linked() && mode === 'cup' && net.wins[1] > 1) { cheer = 6; roar(); }
-  say(''); holder = spare = null; timer = 0; fx = []; pickup = null; whistle(); show();
+  say(''); holder = spare = null; timer = 0; fx = []; pickup = null; whistle(true); show();
 }
 let record = false;
 const goalsToWin = () => mode === 'cup' ? CUP_GOALS : GOALS_TO_WIN;
@@ -1071,7 +1071,7 @@ function powerUps(dt) {
 function goal(mine) {
   if (mine) us++; else them++;
   inNet = mine ? -1 : 1; party = -inNet;
-  cheer = 1.8; roar(); say('GOAL!'); showScore();
+  cheer = 1.8; roar(mine || pvp()); say('GOAL!'); showScore();
   const done = mode === 'timed' ? clock <= 0 && us !== them : mode === 'survival' ? them >= LIVES || linked() && us >= LIVES : us >= goalsToWin() || them >= goalsToWin();
   after = () => {
     if (done) return finish();
@@ -1123,7 +1123,7 @@ function drillShot(p) {
 }
 function kickDone(text, scored) {
   say(text); timer = mode === 'pens' ? 1.5 : .75;
-  if (scored || shotSide < 0 || linked()) { cheer = 1.3; roar(); }
+  if (scored || shotSide < 0 || linked()) { cheer = 1.3; roar(scored ? shotSide > 0 || pvp() : shotSide < 0); } else ooh(1);
   party = mode === 'targets' ? (scored ? 1 : 0) : scored ? shotSide : -shotSide;
   if (mode === 'targets') { after = nextKick; return; }
   (shotSide > 0 ? kicks.us : kicks.them).push(scored);
@@ -1436,7 +1436,7 @@ function humanStep(dt) {
     if (on.thru || on.high) { const w = { kind: on.high ? 'high' : 'through', dx, dz, t: .7 }; if (has) return fire(p, w); F.want = w; }
   } else F.hold = 0;
   if (has && F.want) { const w = F.want; F.want = null; return fire(p, w); }
-  if (has && on.skill && p.cool <= 0 && p.mate && F.phase === 'play') { p.skill = .45; p.cool = 1.6; if (push > .15) { const v = Math.max(5.5, Math.hypot(p.vx, p.vz)); p.vx = dx / push * v; p.vz = dz / push * v; } tone('triangle', 300, 600, .12, .12); }
+  if (has && on.skill && p.cool <= 0 && p.mate && F.phase === 'play') { p.skill = .45; p.cool = 1.6; if (push > .15) { const v = Math.max(5.5, Math.hypot(p.vx, p.vz)); p.vx = dx / push * v; p.vz = dz / push * v; } play('short', 0, .12); }
   if (F.phase === 'dead') return;
   if (p.stun > 0 || p.slide > 0 || p.tackle > 0) return;
   if (!has && !ours) {
@@ -2113,7 +2113,7 @@ function heroEnd(text, won) {
     H.got = got; if (racing()) { us += [1, 2, 4].filter(b => got & b).length; after = heroNext; return showScore(); }
     heroStars[H.n] = (heroStars[H.n] || 0) | got; for (let i = 0; i < H.n; i++) heroStars[i] = heroStars[i] || 0;
     try { localStorage.setItem('soccer-hero', JSON.stringify(heroStars)); } catch {}
-    after = () => { state = 'over'; say(''); whistle(); show(); };
+    after = () => { state = 'over'; say(''); whistle(true); show(); };
   } else after = racing() && H.tries >= RACE_TRIES ? heroNext : heroStart;
 }
 function heroNext() { if (++H.at >= net.levels.length) return finish(); H.n = net.levels[H.at]; H.tries = 0; heroStart(); }
@@ -2239,28 +2239,54 @@ function menu() {
   state = 'menu'; H.phase = 'aim'; H.plan = null; show();
 }
 
-// ---- Sound, made in code so there are no files to load ----
-let ac = null;
-function wakeSound() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume().catch(() => {}); } catch {} }
-function tone(type, f0, f1, len, vol) {
-  if (!ac || muted) return;
-  const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
-  o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + len);
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + len);
-  o.connect(g).connect(ac.destination); o.start(t); o.stop(t + len);
+// ---- Sound: real recordings from sounds.js (crowds, kicks, whistles). Nothing is made by the computer ----
+let ac = null, out = null, airs = {}, bed = null, lastKick = 0, lastOoh = -99, ears = () => 0;      // ears: where a place on the pitch sounds from, -1 left to 1 right
+function wakeSound() {
+  try {
+    if (!ac) {
+      ac = new (window.AudioContext || window.webkitAudioContext)(); out = ac.createGain(); const even = ac.createDynamicsCompressor(); even.threshold.value = -14; even.ratio.value = 5; out.connect(even).connect(ac.destination); out.gain.value = muted ? 0 : 1;
+      if (window.SOUNDS) getSounds(); else loadScript('sounds.js').then(getSounds).catch(() => {});
+    }
+    ac.resume().catch(() => {});
+  } catch {}
 }
-function thump(f, vol) { noise('thump', Math.round(f), Math.round(vol * 100) / 100); tone('sine', f, f / 3, .16, vol); }
-function chime() { noise('chime'); tone('triangle', 520, 1040, .3, .3); }
-function whistle() { noise('whistle'); tone('square', 2300, 2150, .25, .05); }
-function roar() {
-  noise('roar');
-  if (!ac || muted) return;
-  const n = ac.sampleRate * 1.6, buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0);
-  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.sin(Math.PI * i / n);
-  const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
-  s.buffer = buf; f.type = 'bandpass'; f.frequency.value = 900; g.gain.value = .4;
-  s.connect(f).connect(g).connect(ac.destination); s.start();
+function getSounds() {
+  for (const k in window.SOUNDS) {
+    const t = atob(window.SOUNDS[k]), b = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) b[i] = t.charCodeAt(i);
+    ac.decodeAudioData(b.buffer, a => {
+      const d = a.getChannelData(0); let top = 0, at = 0; for (let i = 0; i < d.length; i++) top = Math.max(top, Math.abs(d[i]));
+      while (at < d.length && Math.abs(d[at]) < top * .06) at++;                                    // no waiting before the sound starts
+      airs[k] = { a, at: k === 'bed' ? .3 : Math.max(0, at / a.sampleRate - .003) };
+    }, () => {});
+  }
+  window.SOUNDS = {};
 }
+// name: one of the recordings, or how many there are of them to pick from
+function play(name, many, vol, { x, z, rate = 1, wait = 0, lasts = 0, bend = .05 } = {}) {
+  const s = airs[many ? name + (1 + Math.floor(Math.random() * many)) : name]; if (!ac || !s || muted || ac.state !== 'running') return;
+  const o = ac.createBufferSource(), g = ac.createGain(), t = ac.currentTime + wait; o.buffer = s.a; o.playbackRate.value = rate * (1 + (Math.random() * 2 - 1) * bend); g.gain.value = vol; o.connect(g);
+  if (lasts) { g.gain.setValueAtTime(vol, t + lasts); g.gain.linearRampToValueAtTime(0, t + lasts + .8); }
+  if (x !== undefined && ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = clamp(ears(x, z), -.8, .8); g.connect(p).connect(out); } else g.connect(out);
+  o.start(t, s.at); if (lasts) o.stop(t + lasts + .9);
+}
+// f says what was hit: 620 a post, 230 or 320 a board, 90 the ground, 140 a soft touch, anything else a kick
+function thump(f, vol) {
+  noise('thump', Math.round(f), Math.round(vol * 100) / 100); const at = { x: ball.x, z: ball.z };
+  if (f === 620) { play('post', 2, .9, at); play('board', 2, .35, at); return ooh(.9); }
+  if (f === 230 || f === 320) return play('board', 3, .2 + vol * 1.1, { ...at, rate: 1.12 - vol * .3 });
+  if (f === 90) return play('bounce', 3, .1 + vol * 1.3, at);
+  if (f === 140 && vol < .35) return play('bounce', 3, .4, at);
+  if (!ac || ac.currentTime - lastKick < .05) return; lastKick = ac.currentTime;
+  play('kick', 4, .3 + vol * .9, { ...at, rate: 1.12 - vol * .25 });
+}
+function chime() { noise('chime'); play('clap', 1, .5, { lasts: 2.2 }); }
+// Referee: one blast to start, short-short-long at the end
+function whistle(end) { noise(end ? 'end' : 'whistle'); if (!end) return play('whistle', 1, .2, { bend: .015 }); play('short', 0, .19, { bend: .01 }); play('short', 0, .19, { wait: .42, bend: .01 }); play('long', 0, .24, { wait: .86, bend: .01 }); }
+// The whole ground goes up. Against the computer the home fans are on your side
+function roar(ours = true) { noise('roar', +ours); lastOoh = ac ? ac.currentTime : 0; if (ours) { play('roar', 4, .95); play('roar', 4, .4, { wait: .25, rate: .96 }); } else { play('ooh', 3, .5); play('roar', 4, .3, { wait: .15, lasts: 3.5 }); } }
+// So close!
+function ooh(vol) { if (!ac || ac.currentTime - lastOoh < 4) return; lastOoh = ac.currentTime; play('ooh', 3, vol * .75, { wait: .1, lasts: 2.4 }); }
+function netSound(v) { play('net', 2, clamp(v / 22, .3, .9), { x: ball.x, z: ball.z, rate: .9 }); play('bounce', 3, .35, { x: ball.x, z: ball.z, wait: .02, rate: .8 }); }
 
 // ---- 3D scene ----
 let wide0 = 0, high0 = 0;           // the size of the picture on the screen
@@ -3403,7 +3429,7 @@ function build() {
   });
 
   // ---- Match: the TV camera, the joysticks and everything written on the screen ----
-  const cam = { at: V3(0, 14, 0), to: V3(), fov: 30, key: '' }, wantAt = V3(), wantTo = V3(), screenRight = V3(), screenUp = V3(); let wasMatch = false, crowdSound = null;
+  const cam = { at: V3(0, 14, 0), to: V3(), fov: 30, key: '' }, wantAt = V3(), wantTo = V3(), screenRight = V3(), screenUp = V3(); let wasMatch = false;
   // A match opens on a floodlight, like on TV, then the camera swings down to the kick-off while the players line up
   const openTo = V3();
   function opening(dt) {
@@ -3545,11 +3571,21 @@ function build() {
     if (holder === p) return F.t < 14 ? ['Left thumb runs. Push to the rim to sprint', 'Arrows or WASD to run, hold Shift to sprint', 'Left stick to run, right trigger to sprint'][how] : p.z < -4 ? ['Hold Shoot, drag to aim, let go', 'Hold Space for power, let go to shoot', 'Hold B for power, let go to shoot'][how] : ['Tap Pass, or hold it for a high ball', 'E to pass, Q for a through ball, F for a skill move', 'A to pass, Y for a through ball'][how];
     return !ours && holder ? ['Hold Tackle to chase and win the ball. Slide goes in low', 'Hold Space to chase and tackle, Q to slide, E to switch player', 'Hold B to chase and tackle, X to slide, A to switch'][how] : '';
   }
-  // The murmur of the crowd, louder near the goals
+  // The crowd never goes quiet. It gets louder when the ball comes near a goal, and sighs when the chance is gone
+  let hope = 0, hopeWas = 0, netWas = 0, swellIn = 12; const inEar = new THREE.Vector3(), strideOf = new Map();
+  ears = (x, z) => { inEar.set(x, 0, z).applyMatrix4(camera.matrixWorldInverse); return inEar.x / (Math.abs(inEar.z) + 4) * 1.3; };
   function murmur(dt) {
-    if (!ac) return; const on = isMatch() && state === 'playing' && !muted;
-    if (!crowdSound) { if (!on) return; const n = ac.sampleRate * 4, b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0); let v = 0; for (let i = 0; i < n; i++) { v = v * .93 + (Math.random() * 2 - 1) * .07; const edge = Math.min(1, i / 9000, (n - i) / 9000); d[i] = v * 3 * (.75 + .25 * Math.sin(i / n * Math.PI * 6)) * edge; } const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = b; s.loop = true; f.type = 'bandpass'; f.frequency.value = 620; f.Q.value = .5; g.gain.value = 0; s.connect(f).connect(g).connect(ac.destination); s.start(); crowdSound = g; }
-    const want = on ? .1 + Math.max(0, Math.abs(ball.z) / L - .45) * .16 + Math.min(1, F.excite || 0) * .3 : 0; crowdSound.gain.value += (want - crowdSound.gain.value) * Math.min(1, dt * 3);
+    if (!ac || !airs.bed) return; const on = state === 'playing', now = ac.currentTime;
+    if (!bed) { const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = airs.bed.a; s.loop = true; s.loopStart = .3; s.loopEnd = .3 + 24; g.gain.value = 0; s.connect(g).connect(out); s.start(now, .3 + Math.random() * 20); bed = g; }
+    const way = Math.sign(ball.vz), near = Math.max(0, Math.abs(ball.z) / L - .25) / .75, v = Math.hypot(ball.vx, ball.vz), aimed = way * ball.z > 0 && Math.abs(ball.x + ball.vx * Math.max(0, L - Math.abs(ball.z)) / Math.max(1, Math.abs(ball.vz))) < goalAt(way || 1) + .7;
+    const want = on && timer <= 0 && !inNet ? near * (aimed && v > 9 ? 1 : .35) : 0; hope += (want - hope) * Math.min(1, dt * (want > hope ? 7 : 1.1));
+    if (on && !inNet && timer <= 0 && hopeWas > .6 && v > 7 && !aimed && near > .45 && mode !== 'pens' && mode !== 'targets') { ooh(.35 + hope * .5); hopeWas = 0; }          // it was going in, and now it is not
+    hopeWas = aimed && v > 12 ? Math.max(hopeWas * Math.exp(-dt), hope) : hopeWas * Math.exp(-dt * 3);
+    if (inNet && !netWas) netSound(v); netWas = inNet;
+    const level = (on ? .52 + hope * .5 + (cheer > 0 ? .3 : 0) : state === 'over' ? .5 : state === 'paused' ? .14 : .22); bed.gain.value += (level - bed.gain.value) * Math.min(1, dt * 2.5);
+    if (on && (swellIn -= dt) < 0) { swellIn = rnd(14, 34); play(Math.random() < .5 ? 'clap' : 'ooh', 1, .16, { x: rnd(-9, 9), z: rnd(-9, 9), lasts: 3 }); }  // somewhere in the stands people start to clap or shout
+    // Boots in the grass
+    if (on) for (const p of [me, cpu, ...men]) { const q = Math.hypot(p.vx, p.vz), d = (strideOf.get(p) || 0) + Math.min(q, 11) * dt; if (d > .9 + q * .07) { strideOf.set(p, 0); if (q > 1.2) play('step' + Math.floor(Math.random() * 5), 0, clamp(q / 30, .05, .3) * (p.mate ? .4 : 1), { x: p.x, z: p.z, bend: .1 }); } else strideOf.set(p, d); }
   }
   scene.traverse(o => { if (o.material?.isMeshBasicMaterial) o.material.toneMapped = o.material.fog = false; });      // rings, arrows and guides keep their bright colours
   // ---- Glow around lamps and highlights ----
@@ -3787,7 +3823,7 @@ $('fwd').onclick = e => { e.currentTarget.blur(); if (aiming() === 1 || mode ===
 $('back').onclick = e => { e.currentTarget.blur(); if (aiming() === 1 || mode === 'duel') passNow(passPick(true)); };
 $('go').onclick = e => { go(); e.currentTarget.blur(); };
 $('pause').onclick = e => { pause(); e.currentTarget.blur(); };
-$('sound').onclick = e => { muted = !muted; e.currentTarget.textContent = muted ? 'Unmute' : 'Mute'; e.currentTarget.blur(); };
+$('sound').onclick = e => { muted = !muted; if (out) out.gain.value = muted ? 0 : 1; e.currentTarget.textContent = muted ? 'Unmute' : 'Mute'; e.currentTarget.blur(); };
 // Picked with the keyboard: go on to the first button of the new page
 const land = e => { if (!e.detail) { const list = menuButtons(); (list.find(b => b.id === 'go') || list.find(b => b.id !== 'home'))?.focus(); } };
 const menuButtons = () => [...$('menu').querySelectorAll('button')].filter(b => !b.disabled && b.getClientRects().length);

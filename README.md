@@ -4,6 +4,7 @@ A 3D soccer game that plays like Pong. Open `index.html` to play. Ten modes: Cla
 
 - **Computer:** arrow keys, WASD or the mouse to run around your box, Esc or P to pause
 - **Phone:** drag a finger anywhere to run
+- **Sound:** real recordings of crowds, kicks and whistles, all free to use (see [SOUNDS.md](SOUNDS.md))
 - **Graphics:** Auto, Low, Medium, High or Ultra, in Settings. Auto steps down by itself on slow devices
 - **Day or night:** choose it in Settings (from the main menu or while paused), or press N on a computer
 
