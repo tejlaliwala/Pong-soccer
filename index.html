@@ -2460,45 +2460,6 @@ function build() {
   // End boards beside each goal, and goals that can grow (huge goal power-up)
   const ends = [], goals = {};
   for (const x of [-1, 1]) for (const e of [-1, 1]) ends.push({ x, e, o: add(box(W - GOAL, .8, .2), mat(x * e > 0 ? '#ffffff' : '#ffd23f'), x * (W + GOAL) / 2, .4, e * (L + .1), park) });
-  // A chain-link fence on top of the boards, all the way round: steel posts, rails and diamond wire. It keeps high balls in
-  const FENCE = { low: .8, top: 3.8, gap: 3.5, tile: .36 }, walls = [];
-  const wire = paint(128, 128, g => {
-    g.fillStyle = '#000'; g.fillRect(0, 0, 128, 128);
-    for (const [w, v] of [[17, 90], [12, 200], [5, 255]]) { g.strokeStyle = `rgb(${v},${v},${v})`; g.lineWidth = w; g.beginPath(); for (const d of [-128, 0, 128]) { g.moveTo(d - 8, -8); g.lineTo(d + 136, 136); g.moveTo(d + 136, -8); g.lineTo(d - 8, 136); } g.stroke(); }
-    g.fillStyle = '#fff'; for (const x of [0, 128]) for (const y of [0, 128]) { g.beginPath(); g.arc(x, y, 12, 0, 7); g.fill(); } g.beginPath(); g.arc(64, 64, 12, 0, 7); g.fill();       // where the wires hook together
-  }); wire.encoding = THREE.LinearEncoding; wire.wrapS = wire.wrapT = THREE.RepeatWrapping; wire.anisotropy = 8;
-  const sheetGeo = new THREE.PlaneGeometry(1, 1), pipeGeo = new THREE.CylinderGeometry(1, 1, 1, 8), cage = new THREE.Group(); park.add(cage);
-  for (const [along, s] of [['z', -1], ['z', 1], ['x', -1], ['x', 1]]) {       // along: the way the wall runs. s: which side of the pitch
-    const m = new THREE.MeshLambertMaterial({ color: '#dfe5ea', alphaMap: wire, transparent: true, side: THREE.DoubleSide, depthWrite: false }); m.customProgramCacheKey = () => 'wire';
-    m.onBeforeCompile = sh => {                       // the wire keeps its size however long the wall is
-      sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', `vec3 wired = (modelMatrix * vec4(position, 1.)).xyz; vUv = vec2(abs((modelMatrix * vec4(normal, 0.)).x) > .01 ? wired.z : wired.x, wired.y) / ${FENCE.tile.toFixed(2)};`);
-      sh.fragmentShader = sh.fragmentShader.replace('#include <alphamap_fragment>', 'float wireAt = texture2D(alphaMap, vUv).g; diffuseColor.a = min(1., wireAt * 1.35) * opacity; diffuseColor.rgb *= .55 + .45 * wireAt;');
-    };
-    const pipes = new THREE.InstancedMesh(pipeGeo, new THREE.MeshStandardMaterial({ color: '#b4bdc4', roughness: .42, metalness: .55, transparent: true }), 40); pipes.frustumCulled = false; pipes.castShadow = true;
-    const sheets = Array.from({ length: along === 'z' ? 1 : 3 }, () => { const o = new THREE.Mesh(sheetGeo, m); o.rotation.y = along === 'z' ? -s * Math.PI / 2 : s > 0 ? Math.PI : 0; o.renderOrder = 1; return o; });
-    cage.add(pipes, ...sheets); walls.push({ along, s, m, pipes, sheets, was: 0 });
-  }
-  const pipeAt = new THREE.Object3D();
-  function fenceIn() {
-    const { low, top, gap } = FENCE, tall = top - low, mid = (top + low) / 2;
-    for (const w of walls) {
-      const out = w.s * ((w.along === 'z' ? W : L) + .1), side = w.along === 'z', from = camera.position[side ? 'x' : 'z'] * w.s > Math.abs(out), long = side ? L : W;
-      const dim = angle === 'auto' ? 1 : angle === 'tv' ? .75 : .45; w.m.opacity = from ? .3 * dim : .95; w.pipes.material.opacity = from ? .4 * dim : 1;      // the wall you look through is faint
-      const goal = side ? 0 : GOAL * goals[w.s].scale.x + .12, now = long * 1e4 + Math.round(goal * 1e3); if (w.was === now) continue; w.was = now;
-      let n = 0;
-      const pipe = (a, y, size, thick, flat) => { pipeAt.position.set(side ? out : a, y, side ? a : out); pipeAt.rotation.set(flat && side ? Math.PI / 2 : 0, 0, flat && !side ? Math.PI / 2 : 0); pipeAt.scale.set(thick, size, thick); pipeAt.updateMatrix(); w.pipes.setMatrixAt(n++, pipeAt.matrix); };
-      const sheet = (o, a, y, wide, high) => { o.position.set(side ? out : a, y, side ? a : out); o.scale.set(wide, high, 1); };
-      pipe(0, top, long * 2 + .2, .045, true);
-      const posts = (a, b) => { const k = Math.max(1, Math.round((b - a) / gap)); for (let i = 0; i <= k; i++) pipe(a + (b - a) * i / k, top / 2 + .02, top + .04, .06); };
-      if (side) { posts(-L - .1, L + .1); pipe(0, low + .03, L * 2, .03, true); sheet(w.sheets[0], 0, mid, L * 2 + .2, tall); }
-      else {
-        for (const x of [-1, 1]) { const c = (goal + W) / 2; posts(x < 0 ? -W - .1 : goal, x < 0 ? -goal : W + .1); pipe(x * c, low + .03, W - goal, .03, true); sheet(w.sheets[x < 0 ? 0 : 1], x * c, mid, W - goal + .1, tall); }
-        pipe(0, BAR + .16, goal * 2, .03, true); sheet(w.sheets[2], 0, (BAR + .16 + top) / 2, goal * 2, top - BAR - .16);
-      }
-      w.pipes.count = n; w.pipes.instanceMatrix.needsUpdate = true;
-    }
-  }
-
   // ---- Goals: glossy painted posts and a woven net that moves when the ball hits it ----
   const gloss = new THREE.MeshPhysicalMaterial({ color: '#f3f5f7', roughness: .35, metalness: .12, clearcoat: 1, clearcoatRoughness: .08, envMapIntensity: .9 }), glossThin = gloss.clone(); Object.assign(glossThin, { transparent: true, opacity: .42 });
   const netHit = { value: new THREE.Vector4(0, 0, 0, 9) }, netPush = { value: new THREE.Vector3() }, breeze = { value: 0 };
@@ -2566,6 +2527,29 @@ function build() {
     }
     add(box(W * 2 + 4 + r * 2.1, h, 1.05), stone, 0, h / 2, -back, park, false);
     for (let x = -W - 1.5 - r; x <= W + 1.5 + r; x += .66) seats.push([x, h, -back, 0]);
+  }
+  // A chain-link fence on the ground in front of the stands: steel posts, rails and diamond wire
+  {
+  const wire = paint(128, 128, g => {
+    g.fillStyle = '#000'; g.fillRect(0, 0, 128, 128);
+    for (const [w, v] of [[17, 90], [12, 200], [5, 255]]) { g.strokeStyle = `rgb(${v},${v},${v})`; g.lineWidth = w; g.beginPath(); for (const d of [-128, 0, 128]) { g.moveTo(d - 8, -8); g.lineTo(d + 136, 136); g.moveTo(d + 136, -8); g.lineTo(d - 8, 136); } g.stroke(); }
+    g.fillStyle = '#fff'; for (const x of [0, 128]) for (const y of [0, 128]) { g.beginPath(); g.arc(x, y, 12, 0, 7); g.fill(); } g.beginPath(); g.arc(64, 64, 12, 0, 7); g.fill();       // where the wires hook together
+  }); wire.encoding = THREE.LinearEncoding; wire.wrapS = wire.wrapT = THREE.RepeatWrapping; wire.anisotropy = 8;
+    const top = 2.9, tile = .36, x0 = W + 1.6, z0 = -L - 2.9, z1 = L + 4.9;
+    const m = new THREE.MeshLambertMaterial({ color: '#dfe5ea', alphaMap: wire, transparent: true, side: THREE.DoubleSide, depthWrite: false }); m.customProgramCacheKey = () => 'wire';
+    m.onBeforeCompile = sh => {                       // the wire has the same size on every wall
+      sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', `vec3 wired = (modelMatrix * vec4(position, 1.)).xyz; vUv = vec2(abs((modelMatrix * vec4(normal, 0.)).x) > .01 ? wired.z : wired.x, wired.y) / ${tile.toFixed(2)};`);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <alphamap_fragment>', 'float wireAt = texture2D(alphaMap, vUv).g; diffuseColor.a = min(1., wireAt * 1.35) * .95; diffuseColor.rgb *= .55 + .45 * wireAt;');
+    };
+    const steel = new THREE.MeshStandardMaterial({ color: '#b4bdc4', roughness: .42, metalness: .55 }), pipeGeo = new THREE.CylinderGeometry(1, 1, 1, 8), at = new THREE.Object3D();
+    for (const s of [-1, 1, 0]) {                     // left, right, and behind the far goal
+      const from = s ? z0 : -x0, to = s ? z1 : x0, long = to - from, n = Math.round(long / 3), pipes = new THREE.InstancedMesh(pipeGeo, steel, n + 3); pipes.frustumCulled = false; pipes.castShadow = true;
+      const pipe = (i, a, y, size, thick, flat) => { at.position.set(s ? s * x0 : a, y, s ? a : z0); at.rotation.set(flat && s ? Math.PI / 2 : 0, 0, flat && !s ? Math.PI / 2 : 0); at.scale.set(thick, size, thick); at.updateMatrix(); pipes.setMatrixAt(i, at.matrix); };
+      for (let i = 0; i <= n; i++) pipe(i, from + long * i / n, top / 2 + .03, top + .06, .06);
+      pipe(n + 1, (from + to) / 2, top, long, .045, true); pipe(n + 2, (from + to) / 2, .08, long, .035, true);
+      const sheet = new THREE.Mesh(new THREE.PlaneGeometry(long, top), m); sheet.position.set(s * x0, top / 2, s ? (from + to) / 2 : z0); sheet.rotation.y = -s * Math.PI / 2; sheet.renderOrder = 1;
+      park.add(pipes, sheet); if (s > 0) rightSide.push(pipes, sheet);
+    }
   }
   // The fans are photographs of 3D people: 8 people, 40 poses, 3 angles.
   // The poses follow on from each other, and the graphics chip blends from one to the next, so that nothing jumps.
@@ -3660,7 +3644,6 @@ function build() {
         if (o.visible) { o.position.set(pickup.x, 1.15 + Math.sin(seconds * 3) * .12, pickup.z); o.rotation.y = Math.sin(seconds * 1.6) * .6; }
       }
       for (const e of [-1, 1]) goals[e].scale.x += (goalAt(e) / GOAL - goals[e].scale.x) * Math.min(1, dt * 10);
-      fenceIn();
       for (const b of ends) { const w = W - GOAL * goals[b.e].scale.x; b.o.scale.x = w / (SMALL.W - GOAL); b.o.position.z = b.e * (L + .1); b.o.position.x = b.x * (W - w / 2); }
       const kitWant = isMatch() ? 100 + mine * 10 + theirs : mode === 'cup' && !linked() ? round + 1 : mode === 'hero' ? H.n > 19 ? 3 : H.n > 9 ? 2 : 0 : guest() ? 9 : 0;
       if (kitWant !== kitNow) {
