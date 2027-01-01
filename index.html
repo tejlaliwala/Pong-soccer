@@ -242,6 +242,7 @@ const RESHAPE = 25;              // seconds before a team changes its formation
 const GRAVITY = 16, BOUNCE = .74, TOP_SPEED = 44;
 const MY_POWER = 1.3;            // extra speed on your own shots
 const SOLO_POWER = 1.5;          // one against one: extra speed on everybody's kicks,
+const SOLO_DASH = 13, SOLO_GRIP = 115; // how fast you run there, and how quickly you get going and stop. A kick counts as if you ran at DASH,
 const SOLO_TOP = 26;             // the fastest the ball can go,
 const SOLO_HELP = .4;            // and how much your shots bend towards the open side of the goal, against the computer. 0 turns this off
 // How good the computer is, from level 1 to level 9. Each list is for levels 1, 3, 5, 7 and 9; the levels in between are worked out.
@@ -588,9 +589,9 @@ const moveHuman = (p, k, dt) => {
   if (aiming() === p.side) { setAim(aimX + kx * 6 * dt); run(p, 0, 0, 75, dt); return; } // the controls aim instead
   if (kx || kz) { p.aim = null; const n = RUN / Math.hypot(kx, kz); run(p, kx * n, kz * n, 75, dt); }
   else if (p.aim) {
-    const vx = (p.aim.x - p.x) * FOLLOW, vz = (p.aim.z - p.z) * FOLLOW;
-    const n = Math.min(1, DASH / (Math.hypot(vx, vz) || 1));
-    run(p, vx * n, vz * n, 480, dt);
+    const vx = (p.aim.x - p.x) * FOLLOW, vz = (p.aim.z - p.z) * FOLLOW, v = Math.hypot(vx, vz) || 1, solo = sideSize === 1;
+    const n = Math.min(1, (solo ? Math.min(SOLO_DASH, Math.sqrt(1.7 * SOLO_GRIP * v / FOLLOW)) : DASH) / v);          // alone: slow down in time to stop on the spot
+    run(p, vx * n, vz * n, solo ? SOLO_GRIP : 480, dt);
   } else run(p, 0, 0, 75, dt);
 };
 function moveMe(dt) { moveHuman(me, keys, dt); }
@@ -651,7 +652,7 @@ function touch(p) {
     nx += clamp(off / arms, -1, 1) * .42;
     d = Math.hypot(nx, nz); nx /= d; nz /= d;
   }
-  const most = Math.min(1, KICK_RUN / (Math.hypot(p.vx, p.vz) || 1)), rx = ball.vx - p.vx * most, rz = ball.vz - p.vz * most, into = -(rx * nx + rz * nz);
+  const most = Math.min(sideSize === 1 && (p === me || pvp()) ? KICK_RUN / SOLO_DASH : 1, KICK_RUN / (Math.hypot(p.vx, p.vz) || 1)), rx = ball.vx - p.vx * most, rz = ball.vz - p.vz * most, into = -(rx * nx + rz * nz);
   if (into <= 0) return;
   ball.to = null;
   const spring = p.mate ? 1.3 : 1.65;                // a block by an outfield player takes the pace off the ball
@@ -2238,11 +2239,11 @@ function menu() {
 }
 
 // ---- Sound: real recordings from sounds.js (crowds, kicks, whistles). Nothing is made by the computer ----
-let ac = null, out = null, airs = {}, bed = null, lastKick = 0, lastOoh = -99, ears = () => 0;      // ears: where a place on the pitch sounds from, -1 left to 1 right
+let ac = null, speakers = null, airs = {}, bed = null, lastKick = 0, lastOoh = -99, ears = () => 0;      // ears: where a place on the pitch sounds from, -1 left to 1 right
 function wakeSound() {
   try {
     if (!ac) {
-      ac = new (window.AudioContext || window.webkitAudioContext)(); out = ac.createGain(); const even = ac.createDynamicsCompressor(); even.threshold.value = -14; even.ratio.value = 5; out.connect(even).connect(ac.destination); out.gain.value = muted ? 0 : 1;
+      ac = new (window.AudioContext || window.webkitAudioContext)(); speakers = ac.createGain(); const even = ac.createDynamicsCompressor(); even.threshold.value = -14; even.ratio.value = 5; speakers.connect(even).connect(ac.destination); speakers.gain.value = muted ? 0 : 1;
       if (window.SOUNDS) getSounds(); else loadScript('sounds.js').then(getSounds).catch(() => {});
     }
     ac.resume().catch(() => {});
@@ -2264,7 +2265,7 @@ function play(name, many, vol, { x, z, rate = 1, wait = 0, lasts = 0, bend = .05
   const s = airs[many ? name + (1 + Math.floor(Math.random() * many)) : name]; if (!ac || !s || muted || ac.state !== 'running') return;
   const o = ac.createBufferSource(), g = ac.createGain(), t = ac.currentTime + wait; o.buffer = s.a; o.playbackRate.value = rate * (1 + (Math.random() * 2 - 1) * bend); g.gain.value = vol; o.connect(g);
   if (lasts) { g.gain.setValueAtTime(vol, t + lasts); g.gain.linearRampToValueAtTime(0, t + lasts + .8); }
-  if (x !== undefined && ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = clamp(ears(x, z), -.8, .8); g.connect(p).connect(out); } else g.connect(out);
+  if (x !== undefined && ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = clamp(ears(x, z), -.8, .8); g.connect(p).connect(speakers); } else g.connect(speakers);
   o.start(t, s.at); if (lasts) o.stop(t + lasts + .9);
 }
 // f says what was hit: 620 a post, 230 or 320 a board, 90 the ground, 140 a soft touch, anything else a kick
@@ -3140,27 +3141,63 @@ function build() {
     }
     return null;
   }
-  const atHome = p => sideSize > 1 || p.z * p.side > L - 5;       // in 1v1 you only look like a keeper near your own goal
+  // Feet that are on the grass stay where they are, until the leg swings through. The knee and the hip follow.
+  // Standing or turning slowly, a foot that gets too far from its place takes a small step
+  const footAt = new THREE.Vector3(), goalOf = new THREE.Vector3(), hipAt = new THREE.Vector3(), kneeAt = new THREE.Vector3(), thighV = new THREE.Vector3(), shinV = new THREE.Vector3(), hinge = new THREE.Vector3(), toward = new THREE.Vector3(), inv = new THREE.Matrix4(), footQ = Q(), legQ = Q(), liftQ = Q(), parentQ = Q(), LEGS = ['Left', 'Right'].map(s => ['UpLeg', 'Leg', 'Foot', 'ToeBase'].map(n => BONE[s + n]));
+  function bendBone(k, b, by) {                                   // turn one bone, by as seen from the body
+    const o = k.bones[b]; parentQ.setFromRotationMatrix(o.parent.matrixWorld); o.quaternion.premultiply(legQ.copy(parentQ).invert().multiply(by).multiply(parentQ)); o.updateMatrix(); o.matrixWorld.multiplyMatrices(o.parent.matrixWorld, o.matrix);
+  }
+  function plant(k, v, dt, free) {
+    const B = k.bones, sink = (k.sink || 0) * (free ? 0 : 1), slow = v < 1.3, most = slow ? .17 : .2 + Math.min(.14, v * .012); inv.copy(k.g.matrix).invert(); k.feet = k.feet || [{ w: 0 }, { w: 0 }];
+    const far = Math.hypot(k.g.position.x - (k.lastX ?? 1e9), k.g.position.z - (k.lastZ ?? 1e9)) > 1.2; k.lastX = k.g.position.x; k.lastZ = k.g.position.z;
+    k.feet.forEach((f, s) => {
+      const [up, knee, foot, toe] = LEGS[s], e = B[foot].matrixWorld.elements, y = e[13] + k.up, toeY = B[toe].matrixWorld.elements[13] + k.up;
+      footAt.set(e[12], y, e[14]).multiplyScalar(k.S).applyMatrix4(k.g.matrix);                                      // where the ankle is in the world
+      const joint = PACK.joints[k.who], low = Math.min(y - joint[foot][1], toeY - joint[toe][1]), down = !free && !far && low < (f.on ? .04 : .022);
+      if (!down) { f.on = false; f.step = 0; } else if (!f.on) { f.on = true; f.step = 0; f.x = footAt.x; f.z = footAt.z; f.w = 0; }
+      f.w += ((down ? 1 : 0) - f.w) * (1 - Math.exp(-dt * (down ? 60 : 22))); let lift = 0;
+      if (f.on) {
+        let dx = footAt.x - f.x, dz = footAt.z - f.z, d = Math.hypot(dx, dz);
+        if (f.step > 0) { f.step -= dt / .17; const q = 1 - Math.max(0, f.step), m = smooth(q); f.x = f.sx + (footAt.x - f.sx) * m; f.z = f.sz + (footAt.z - f.sz) * m; lift = Math.sin(q * Math.PI) * .075; }
+        else if (slow && d > most && !(k.feet[1 - s].step > 0)) { f.step = 1; f.sx = f.x; f.sz = f.z; }
+        else if (d > (slow ? .34 : most)) { const m = 1 - (slow ? .34 : most) / d; f.x += dx * m; f.z += dz * m; }
+        f.ox = f.x - footAt.x; f.oz = f.z - footAt.z;
+      }
+      const ox = (f.ox || 0) * f.w, oz = (f.oz || 0) * f.w; if (Math.abs(ox) + Math.abs(oz) + sink + lift < .002) return;
+      goalOf.set(footAt.x + ox, footAt.y + lift, footAt.z + oz).applyMatrix4(inv).divideScalar(k.S); goalOf.y -= k.up - sink;                // and where it should be, seen from the body
+      const h = B[up].matrixWorld.elements, n = B[knee].matrixWorld.elements; hipAt.set(h[12], h[13], h[14]); kneeAt.set(n[12], n[13], n[14]); footAt.set(e[12], e[13], e[14]); footQ.setFromRotationMatrix(B[foot].matrixWorld);
+      thighV.subVectors(kneeAt, hipAt); shinV.subVectors(footAt, kneeAt); const a = thighV.length(), b = shinV.length(), now1 = thighV.angleTo(shinV), d = Math.min(goalOf.distanceTo(hipAt), (a + b) * .998), bend1 = Math.acos(clamp((d * d - a * a - b * b) / (2 * a * b), -1, 1));
+      hinge.crossVectors(thighV, shinV); if (hinge.lengthSq() < 1e-7) return; hinge.normalize(); bendBone(k, knee, liftQ.setFromAxisAngle(hinge, bend1 - now1));
+      shinV.applyQuaternion(liftQ); toward.addVectors(thighV, shinV).normalize(); goalOf.sub(hipAt).normalize(); liftQ.setFromUnitVectors(toward, goalOf); bendBone(k, up, liftQ); B[knee].updateMatrix(); B[knee].matrixWorld.multiplyMatrices(B[up].matrixWorld, B[knee].matrix);
+      parentQ.setFromRotationMatrix(B[knee].matrixWorld); B[foot].quaternion.copy(parentQ.invert().multiply(footQ)); B[foot].updateMatrixWorld(true);                       // the sole stays as it was
+    });
+    B[0].position.y -= sink; k.low = sink;
+  }
+  const atHome = (p, was) => sideSize > 1 || p.z * p.side > L - (was ? 4.6 : 3.4);
   function pose(k, p, dt, i) {
-    const v = Math.hypot(p.vx, p.vz), front = -p.vz * p.side, side = p.vx * p.side; // as the player sees it
-    const soft = r => 1 - Math.exp(-dt * r), ease = soft(12);
-    const sprint = clamp((v - 1.5) / 3.5, 0, 1), keep = k.keeper ? 1 : 0;
+    const soft = r => 1 - Math.exp(-dt * r), ease = soft(12), solo = sideSize === 1 && !isMatch();
+    k.mx = (k.mx || 0) + (p.vx - (k.mx || 0)) * soft(22); k.mz = (k.mz || 0) + (p.vz - (k.mz || 0)) * soft(22);      // a body has weight: it does not show every twitch of the finger
+    const v = Math.hypot(k.mx, k.mz), front = -k.mz * p.side, side = k.mx * p.side; // as the player sees it
+    k.home = atHome(p, k.home);                                                 // in 1v1 you only look like a keeper near your own goal, elsewhere you run like everyone else
+    const sprint = clamp((v - 1.5) / 3.5, 0, 1), keep = k.keeper && (k.home || k.fly) ? 1 : 0;
     let joy = party === p.side, gutted = party === -p.side && !joy, now = seconds + k.seed, back = front < -1.5 && Math.abs(side) < -front;
     k.amp += ((v > .3 ? clamp(.3 + v / 7, 0, 1) : 0) - k.amp) * ease; k.side += (clamp(side / 8, -1, 1) - k.side) * ease;
     const dx = ball.x - p.x, dz = ball.z - p.z, face = p.hands === 1 && p.fz ? Math.atan2(-p.fx * p.side, -p.fz * p.side) : p.side > 0 ? Math.atan2(-dx, -dz) : Math.atan2(dx, dz);
     const run = Math.atan2(-side, front), look = clamp(face, -.6, .6);
-    if (keep) k.turn += ((joy && v < 1 ? Math.sin(now * 1.3) * .8 : look + (clamp(Math.atan2(-side, Math.max(front, .8)), -1.3, 1.3) - look) * sprint * (1 - .85 * (atHome(p) ? smooth((Math.abs(side) / (v || 1) - .5) / .3) : 0))) * (k.fly ? 0 : 1) - k.turn) * (k.fly ? soft(22) : ease); // a keeper always faces up the pitch
+    if (keep) k.turn += ((joy && v < 1 ? Math.sin(now * 1.3) * .8 : look + (clamp(Math.atan2(-side, Math.max(front, .8)), -1.3, 1.3) - look) * sprint * (1 - .85 * smooth((Math.abs(side) / (v || 1) - .5) / .3))) * (k.fly ? 0 : 1) - k.turn) * (k.fly ? soft(22) : ease); // a keeper always faces up the pitch
     else {
       // Everyone else turns the way they run. Walking or standing, they turn to the ball, once it is well to one side
-      k.pace = v > (k.pace ? 2.1 : 2.9);
+      k.pace = v > (k.pace ? 2.1 : 2.9); if (solo && k.pace && Math.abs(wrap(run - face)) > 1.75 && v < (k.backing ? 7.5 : 5.5)) { k.backing = true; k.pace = false; } else k.backing = false;
       if (isMatch() && p.fall && (p.slide > 0 || p.stun > 0)) k.aimed = Math.atan2(-p.fx * p.side, -p.fz * p.side); else if (k.pace || p === holder && v > .8) k.aimed = run; else if (joy && v < 1) k.aimed = Math.sin(now * 1.3) * .8;
       else if (v > .5 || Math.abs(wrap(face - (k.aimed ?? 0))) > .7) k.aimed = face;
-      k.spin = (k.spin || 0) + (clamp(wrap((k.aimed ?? 0) - k.turn) * 9, -8, 8) - (k.spin || 0)) * soft(16); k.turn = wrap(k.turn + k.spin * dt);
+      k.spin = (k.spin || 0) + (clamp(wrap((k.aimed ?? 0) - k.turn) * (solo ? 13 : 9), solo ? -13 : -8, solo ? 13 : 8) - (k.spin || 0)) * soft(solo ? 24 : 16); k.turn = wrap(k.turn + k.spin * dt);
     }
     // Lean into starts, stops and bends
     const ax = (side - (k.vs || 0)) / Math.max(dt, .008), az = -(front - k.was) / Math.max(dt, .008), sn = Math.sin(k.turn), cs = Math.cos(k.turn); k.vs = side; k.was = front;
-    k.lean += (clamp((-ax * sn - az * cs) * .009, -.26, .22) - k.lean) * soft(6);
-    k.bank = (k.bank || 0) + (clamp((ax * cs - az * sn) * .011, -.24, .24) - (k.bank || 0)) * soft(6);
+    k.lean += (clamp((-ax * sn - az * cs) * .009, solo ? -.42 : -.26, solo ? .34 : .22) - k.lean) * soft(solo ? 11 : 6);
+    k.sink = (k.sink || 0) + ((keep && !(k.shuffle > .3) ? 0 : clamp(Math.hypot(ax, az) * .0016, 0, .1)) - (k.sink || 0)) * soft(9);
+    k.bank = (k.bank || 0) + (clamp((ax * cs - az * sn) * .011, solo ? -.36 : -.24, solo ? .36 : .24) - (k.bank || 0)) * soft(solo ? 11 : 6);
+    k.twist = (k.twist || 0) + ((keep ? 0 : clamp(wrap(face - k.turn), -.7, .7) * .4) - (k.twist || 0)) * soft(8);          // shoulders towards the ball
     // The legs go the way of travel while the chest faces its own way: sidesteps, and short steps backwards
     let off = wrap(run - k.turn); if (keep) k.rev = back; else if (v > .4) k.rev = Math.abs(off) > (k.rev ? 1.25 : 1.9);
     if (k.rev) off = wrap(off + Math.PI);
@@ -3172,7 +3209,7 @@ function build() {
     p.kick = Math.max(0, p.kick - dt * 3.2); k.kick = p.kick; k.hit += dt;
 
     // Diving saves. A dive starts when a hard shot is about to pass to one side, and at penalties also when you run for a corner
-    const home = atHome(p); let dived = null; const until = -dz * p.side / (ball.vz * p.side), gone = until > .02 && until < .4 && ball.vz * p.side > 13;         // seconds until the ball is level with the keeper
+    const home = k.home; let dived = null; const until = -dz * p.side / (ball.vz * p.side), gone = until > .02 && until < .4 && ball.vz * p.side > 13;         // seconds until the ball is level with the keeper
     if (!keep || isMatch() || state !== 'playing' || p === holder && !k.fly) k.fly = null;
     else if (!k.fly && !holder && !inNet && gone && home && Math.abs(dz) < 7 && !frozen(p.side) && seconds > (k.flyNext || 0)) {
       const x = ball.x + ball.vx * until, to = (x - p.x - p.vx * until * .5) * p.side, race = mode === 'pens' && p.side === -shotSide && Math.abs(side) > 3;
@@ -3208,7 +3245,7 @@ function build() {
     k.g.rotation.set(-k.lean * .6 * (1 - wFall), (p.side < 0 ? Math.PI : 0) + k.turn + spun, ((keep ? -k.side * .1 * sprint : -k.bank) - k.nudge) * (1 - wFall) - k.dive);
 
     // The pose from joint angles: standing ready, a keeper's side steps, saves and celebrations
-    const breath = Math.sin(now * 2.2) * .012, a = k.amp, c = joy || gutted ? 0 : keep ? .62 : .22, shift = Math.sin(now * .9) * (1 - a) * .05;
+    const breath = Math.sin(now * 2.2) * .012, a = k.amp, c = joy || gutted ? 0 : keep ? .62 : solo ? .36 : .22, shift = Math.sin(now * .9) * (1 - a) * .05;
     let hop = 0, bow = -.05 - c * .42, nod = -.06, turn = 0, sway = shift, hips = [0, 0, -shift * .8], watch = true;
     const leg = s => {
       const t = k.run + (s > 0 ? Math.PI : 0), lift = Math.max(0, Math.sin(t)) * a * keep;
@@ -3282,6 +3319,7 @@ function build() {
     const legsQ = turnTo(0, k.legs * k.w, 0), backQ = turnTo(0, -k.legs * k.w * .3, 0);
     const wKick = smooth((.62 - k.hit) / .24) * (1 - save) * (joy || gutted || dived ? 0 : 1), t = k.run / (Math.PI * 2), tk = .29 + k.hit * 1.15;
     k.w *= 1; const act = Math.max(k.lunge, clamp(Math.abs(k.nudge) * 6, 0, .45)), arms = dance === 0 ? 1 : 0, quick = soft(dived ? 70 : wKick > .5 ? 60 : k.shuffle > .3 ? 45 : 30);
+    if (!k.calm) k.calm = k.bones.slice(0, PACK.bones.length).map(b => b.quaternion.clone());
     PACK.bones.forEach((n, b) => {
       const q = tmpQ.copy(want[b]), upper = /Arm|Hand|Shoulder/.test(n);
       if (k.w > .01 && !(arms && upper)) {
@@ -3290,11 +3328,12 @@ function build() {
       }
       if (/^(LowerBack|Spine|Spine1)$/.test(n)) { const b1 = -k.fast * .17 - k.trip * .24; if (b1 < -.002) q.multiply(tmpR.setFromEuler(euler.set(b1, 0, k.trip * Math.sin(now * 17) * .05))); } else if (n === 'Neck' && (k.fast > .01 || k.trip > .01)) q.multiply(tmpR.setFromEuler(euler.set(k.fast * .3 + k.trip * .3, 0, 0)));
       if (k.trip > .02 && /Arm$/.test(n) && !/Fore/.test(n)) q.premultiply(tmpR.setFromEuler(euler.set(Math.sin(now * 15 + (n[0] === 'L' ? 0 : 2.4)) * .45 * k.trip, 0, (n[0] === 'L' ? -1 : 1) * .75 * k.trip)));       // off balance: arms flailing
+      if (Math.abs(k.twist) > .01 && !dived && /^(LowerBack|Spine|Spine1)$/.test(n)) q.multiply(tmpR.setFromEuler(euler.set(0, k.twist / 3, 0)));
       if (n === 'Hips') q.premultiply(legsQ); else if (/^(LowerBack|Spine|Spine1)$/.test(n)) q.premultiply(backQ);
       if (wKick > .01) q.slerp(upTo(clips.kick, tk, b, tmpR), wKick);
       if (wFall > 0) { if (p.fall > 0) upTo(film, at, b, tmpR); else { upTo(film, at, OTHER[b], tmpR); tmpR.y *= -1; tmpR.z *= -1; } q.slerp(tmpR, wFall); }      // a negative number is the same fall in a mirror
       if (n === 'LeftHand' || n === 'RightHand') { const h = n[0] === 'L' ? 0 : 1; q.setFromAxisAngle(k.fingers[h * 15 + 6].axis, k.grip[h][2]); }     // the recordings have no real wrists
-      k.bones[b].quaternion.slerp(q, quick);
+      k.bones[b].quaternion.copy(k.calm[b].slerp(q, /Arm|Hand/.test(n) && quick < soft(40) ? quick * (/Fore|Hand/.test(n) ? .62 : .8) : quick));        // the arms swing a little behind
     });
     const bones = k.bones, H = bones[0], N = bones[BONE.Neck], F = bones[BONE.Head];
     H.position.copy(H.rest); k.rig.position.y = 0; H.updateMatrix(); H.matrixWorld.copy(H.matrix); H.children.forEach(o => o.updateMatrixWorld(true)); // positions within the body
@@ -3323,7 +3362,7 @@ function build() {
     }
     k.flap.value += dt * (2 + v * 2.6);
     k.up = (k.up || 0) + (y - (k.up || 0)) * soft(40); H.position.y = H.rest.y + k.up;
-    k.g.updateMatrix(); const at1 = k.spots = k.spots || new Float32Array(66); for (let n = 0; n < 22; n++) { const e = bones[n].matrixWorld.elements; tmpV.set(e[12], e[13] + k.up, e[14]).multiplyScalar(k.S).applyMatrix4(k.g.matrix); at1[n * 3] = tmpV.x; at1[n * 3 + 1] = tmpV.y; at1[n * 3 + 2] = tmpV.z; }      // for the soft shadows
+    k.g.updateMatrix(); if (thrift < 3 && !fell) plant(k, v, dt, wKick > .25 || k.flew > .05 || dance > -1 || hop > .03 || wFall > 0 || p.stun > 0); const at1 = k.spots = k.spots || new Float32Array(66); for (let n = 0; n < 22; n++) { const e = bones[n].matrixWorld.elements; tmpV.set(e[12], e[13] + k.up - (k.low || 0), e[14]).multiplyScalar(k.S).applyMatrix4(k.g.matrix); at1[n * 3] = tmpV.x; at1[n * 3 + 1] = tmpV.y; at1[n * 3 + 2] = tmpV.z; }      // for the soft shadows
   }
 
   const ray = new THREE.Raycaster(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), spot = new THREE.Vector3(), side0 = new THREE.Vector3(), side1 = new THREE.Vector3();
@@ -3574,7 +3613,7 @@ function build() {
   ears = (x, z) => { inEar.set(x, 0, z).applyMatrix4(camera.matrixWorldInverse); return inEar.x / (Math.abs(inEar.z) + 4) * 1.3; };
   function murmur(dt) {
     if (!ac || !airs.bed) return; const on = state === 'playing', now = ac.currentTime;
-    if (!bed) { const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = airs.bed.a; s.loop = true; s.loopStart = .3; s.loopEnd = .3 + 24; g.gain.value = 0; s.connect(g).connect(out); s.start(now, .3 + Math.random() * 20); bed = g; }
+    if (!bed) { const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = airs.bed.a; s.loop = true; s.loopStart = .3; s.loopEnd = .3 + 24; g.gain.value = 0; s.connect(g).connect(speakers); s.start(now, .3 + Math.random() * 20); bed = g; }
     const way = Math.sign(ball.vz), near = Math.max(0, Math.abs(ball.z) / L - .25) / .75, v = Math.hypot(ball.vx, ball.vz), aimed = way * ball.z > 0 && Math.abs(ball.x + ball.vx * Math.max(0, L - Math.abs(ball.z)) / Math.max(1, Math.abs(ball.vz))) < goalAt(way || 1) + .7;
     const want = on && timer <= 0 && !inNet ? near * (aimed && v > 9 ? 1 : .35) : 0; hope += (want - hope) * Math.min(1, dt * (want > hope ? 7 : 1.1));
     if (on && !inNet && timer <= 0 && hopeWas > .6 && v > 7 && !aimed && near > .45 && mode !== 'pens' && mode !== 'targets') { ooh(.35 + hope * .5); hopeWas = 0; }          // it was going in, and now it is not
@@ -3821,7 +3860,7 @@ $('fwd').onclick = e => { e.currentTarget.blur(); if (aiming() === 1 || mode ===
 $('back').onclick = e => { e.currentTarget.blur(); if (aiming() === 1 || mode === 'duel') passNow(passPick(true)); };
 $('go').onclick = e => { go(); e.currentTarget.blur(); };
 $('pause').onclick = e => { pause(); e.currentTarget.blur(); };
-$('sound').onclick = e => { muted = !muted; if (out) out.gain.value = muted ? 0 : 1; e.currentTarget.textContent = muted ? 'Unmute' : 'Mute'; e.currentTarget.blur(); };
+$('sound').onclick = e => { muted = !muted; if (speakers) speakers.gain.value = muted ? 0 : 1; e.currentTarget.textContent = muted ? 'Unmute' : 'Mute'; e.currentTarget.blur(); };
 // Picked with the keyboard: go on to the first button of the new page
 const land = e => { if (!e.detail) { const list = menuButtons(); (list.find(b => b.id === 'go') || list.find(b => b.id !== 'home'))?.focus(); } };
 const menuButtons = () => [...$('menu').querySelectorAll('button')].filter(b => !b.disabled && b.getClientRects().length);
