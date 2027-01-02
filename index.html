@@ -3319,6 +3319,7 @@ function build() {
     });
     B[0].position.y -= sink; k.low = sink;
   }
+  const KICKS = 1;                 // the foot in the recorded kick: 1 is the right one
   const atHome = (p, was) => sideSize > 1 || p.z * p.side > L - (was ? 4.6 : 3.4);
   function pose(k, p, dt, i) {
     const soft = r => 1 - Math.exp(-dt * r), ease = soft(12), solo = sideSize === 1 && !isMatch();
@@ -3351,7 +3352,9 @@ function build() {
     // One full stride covers as much ground as it did in the recording, so feet do not slide. Turning on the spot takes little steps
     const stride = (v < 1.6 ? 1.35 + v * .16 : 1.6 + (v - 1.6) * .33) * k.S / 1.13, pivot = keep ? 0 : Math.min(1, Math.abs(k.spin || 0) / 5) * (1 - clamp(v / 1.2, 0, 1));
     k.run += dt * Math.PI * 2 * ((v > .12 ? v / stride : 0) + pivot * 1.3) * (k.rev ? -1 : 1);
-    if (p.kick > k.kick + .3) k.hit = 0;                           // a new kick
+    if (p.kick > k.kick + .3) {                                    // a new kick, with the foot on the ball's side. A ball straight ahead gets the foot that comes forward
+      const aside = dx * p.side * Math.cos(k.turn) - dz * p.side * Math.sin(k.turn); k.hit = 0; k.foot = Math.abs(aside) > .1 ? Math.sign(aside) : Math.sin(k.run) > 0 ? -1 : 1;
+    }
     p.kick = Math.max(0, p.kick - dt * 3.2); k.kick = p.kick; k.hit += dt;
 
     // Diving saves. A dive starts when a hard shot is about to pass to one side, and at penalties also when you run for a corner
@@ -3368,6 +3371,15 @@ function build() {
       k.fly.t += dt;
       dived = diveAt(k.fly.t, k.fly.t1); if (!dived) { k.fly = null; k.flyNext = seconds + .15; }
     }
+    // Shots close to the body: a step and a hand, both hands, or a leg, on the side the ball comes to
+    const meet = (R + BODY) / Math.max(6, Math.abs(ball.vz));
+    if (!keep || isMatch() || dived || state !== 'playing' || frozen(p.side)) k.parry = null;
+    else if (!k.parry && !holder && !inNet && until > .02 && until - meet < .3 && ball.vz * p.side > 6 && front < 3 && Math.abs(dz) < 7) {          // meet: the ball is big and reaches the hands before it is level with the body
+      const to = (ball.x + ball.vx * until - p.x - p.vx * until * .5) * p.side; if (Math.abs(to) < 1.25) k.parry = { t: 0, t1: clamp((until - meet) * .85, .05, .2), to, s: Math.sign(to) || 1, y: clamp(ball.y + ball.vy * until - GRAVITY / 2 * until * until, R, 2.3) };
+    }
+    if (k.parry && (k.parry.t += dt) > k.parry.t1 + .48) k.parry = null;
+    const pr = k.parry, parry = pr ? smooth(pr.t / pr.t1) * (1 - smooth((pr.t - pr.t1 - .16) / .32)) : 0;
+    if (parry > .3) k.hit = 9;                                   // the hands or the leg have it: no kick after that
     k.flew = (k.flew || 0) + ((dived ? 1 : 0) - (k.flew || 0)) * soft(dived ? 40 : 16); const down = k.fly ? smooth(k.fly.t / .08) : 0;
     // Going sideways a keeper shuffles: one foot steps out, the other one closes up, and the chest stays towards the ball
     k.shuffle = (k.shuffle || 0) + ((keep && home && !dived && !joy ? smooth((Math.abs(side) - .35) / .9) * smooth((Math.abs(side) / (v || 1) - .5) / .3) : 0) - (k.shuffle || 0)) * soft(12);
@@ -3403,8 +3415,16 @@ function build() {
     let L = leg(-1), Rr = leg(1), A = arm(-1), B = arm(1);
     if (isMatch() && p.leap > 0) { hop = Math.sin(p.leap / .4 * Math.PI) * .5; nod = -.35; }
     if (keep && save > .05) { const m = (a, b) => a.map((v, i) => v + (b[i] - v) * save); A = m(A, [2.75, .12, .12, 0]); B = m(B, [2.75, .12, .12, 0]); }          // both hands to the ball
-    if (keep && !save && alert && ball.y < .7 && Math.abs(dx) < .8 || p.scoop > 0 && !p.down) k.bend = (k.bend || 0) + (1 - (k.bend || 0)) * soft(16); else k.bend = (k.bend || 0) * (1 - soft(9));
+    if (keep && !save && alert && ball.y < .7 && Math.abs(dx) < .8 || p.scoop > 0 && !p.down) k.bend = (k.bend || 0) + (1 - (k.bend || 0)) * soft(16); else k.bend = (k.bend || 0) * (1 - soft(9)); k.bend *= 1 - parry;
     if (k.bend > .02) { const m = (a, b) => a.map((v, i) => v + ((b[i] || 0) - v) * k.bend); L = m(L, [1.15, 1.75, .3]); Rr = m(Rr, [.55, 1.95, .22]); bow -= .75 * k.bend; A = m(A, [1.15, .05, .1, -.05]); B = m(B, [1.15, .05, .1, -.05]); }   // down on one knee behind a low ball
+    if (parry > .01) {
+      const m = (a, b) => a.map((v, j) => v + ((b[j] ?? 0) - v) * parry), far1 = Math.abs(pr.to), legs1 = pr.y < .62 && far1 > .22, high1 = smooth((pr.y - 1.45) / .5);
+      const reach1 = out => { const wide = out - .2, drop = 1.42 - pr.y, long = Math.hypot(wide, drop, .4); return [clamp(Math.atan2(.45, drop) + .3 * (1 - Math.min(1, far1 / .4)), .55, 2.8), clamp(wide * 1.35, -.22, 1.15), clamp(1.5 - long * 1.7, .1, 1.2), 0]; };          // how far up, out, and the elbow
+      const hand = s => s === pr.s ? reach1(far1) : far1 < .42 ? reach1(-far1) : [.45, .85, .7, 0];                                     // both hands when it comes at the body, else the nearer one
+      const foot = s => legs1 ? s === pr.s ? [.42, .12, .42 + Math.min(far1, .9) * .6, -.25] : [.95, 1.65, .28] : pr.y < .62 ? [s > 0 ? .55 : 1.15, 1.85, .25] : s === pr.s ? [.5, .75, .12 + far1 * .4] : [.12, .32, .22 + far1 * .2];
+      L = m(L, foot(-1)); Rr = m(Rr, foot(1)); A = m(A, hand(-1)); B = m(B, hand(1)); hips = hips.map((v, j) => v + ((j === 2 ? -pr.s * Math.min(.34, far1 * (legs1 ? .2 : .32)) : 0) - v) * parry);
+      bow += (legs1 ? -.3 : pr.y < .62 ? -.5 : high1 * .25) * parry; turn -= pr.s * Math.min(.3, far1 * .3) * parry; hop += high1 * .26 * parry;
+    }
     if (keep && p.punch > 0) { A = [2.5, .1, .3, 0]; B = [2.5, .1, .15, 0]; }
     if (keep && p.leap > 0 && p.hands !== 1) { A = B = [2.8, .1, .1, 0]; }
     if (p.hands === 1) { if (!(k.bend > .5)) A = B = p.leap > .1 ? [2.7, .1, .3, -.1] : [.3, .2, 1.45, -.45]; bow -= .1; } else if (keep && p.throwing > 0) { const q = 1 - p.throwing / .45; A = [.9, .3, .3, 0]; B = [2.7 - q * 2.2, .25, .7 * (1 - q), 0]; bow = .1 - q * .4; turn = .35 - q * .7; L = [.5, .3, .1]; Rr = [-.3, .3, .1]; } else if (p.hands === 2) { A = B = [2.75, .1, .75, 0]; bow = .08; } else if (p.throwing > 0) { A = B = [1.5, .1, .25, 0]; bow = -.35; }
@@ -3419,6 +3439,8 @@ function build() {
     if (dived) {
       const right = k.fly.s > 0, m = (a, b) => a.map((v, j) => v + ((b[j] ?? 0) - v) * down);
       L = m(L, dived[right ? 5 : 4]); Rr = m(Rr, dived[right ? 4 : 5]); A = m(A, dived[right ? 7 : 6]); B = m(B, dived[right ? 6 : 7]);
+      const tip = down * (1 - smooth((k.fly.t - k.fly.t1 - .02) / .12)), tuck = k.fly.high > .6 ? [1.75, .25, .95, 0] : [2.1, .12, .6, 0], m1 = (a, b) => a.map((v, j) => v + (b[j] - v) * tip);          // a high ball is tipped with the upper hand, a low one with the lower hand
+      if ((k.fly.high > .6) === right) B = m1(B, tuck); else A = m1(A, tuck);
       bow += (dived[2] - bow) * down; turn += (dived[3] * -k.fly.s - turn) * down; sway *= 1 - down; hop *= 1 - down; hips = [0, 0, -dived[1] * k.fly.s * down]; watch = joy = gutted = false; nod = .1;
     }
     if (hits && !p.stag) { const near1 = k.nudge > 0 ? 1 : 0; if (near1) B = [.25, .75, .9, 0]; else A = [.25, .75, .9, 0]; }                                     // an arm out to feel the other player
@@ -3444,6 +3466,7 @@ function build() {
     let left1 = HANG, right1 = HANG;
     if (v > 1.2) left1 = right1 = k.fast > .5 ? BLADE : LOOSE;
     if (keep) left1 = right1 = save > .1 || dived || alert || k.bend > .3 || k.shuffle > .5 ? OPEN : ROUND;
+    if (parry > .3) left1 = right1 = FLAT;
     if (hits || k.lunge > .1 || k.trip > .2) left1 = right1 = [.3, .1, -.15, .25];
     if (fell && k.palms) [left1, right1] = k.palms.map(([high, down]) => high < .24 ? [.08, .14, -clamp(down, 0, 1.25), .1] : [.3, .08, 0, .3]);      // flat on the grass when they reach it
     if (keep && p.punch > 0) left1 = right1 = FIST; else if (p.hands || p.throwing > 0) left1 = right1 = ROUND;
@@ -3463,8 +3486,8 @@ function build() {
     k.w = (k.w || 0) + (wRun - (k.w || 0)) * soft(keep ? 14 : 9); k.v = (k.v || 0) + (v - (k.v || 0)) * soft(7);
     const wJog = keep ? 1 : smooth((k.v - 1.5) / 1.3), wFast = keep ? 1 : smooth((k.v - 3.4) / 2);    // walk, jog, run
     const legsQ = turnTo(0, k.legs * k.w, 0), backQ = turnTo(0, -k.legs * k.w * .3, 0);
-    const wKick = smooth((.62 - k.hit) / .24) * (1 - save) * (joy || gutted || dived ? 0 : 1), t = k.run / (Math.PI * 2), tk = .29 + k.hit * 1.15;
-    k.w *= 1; const act = Math.max(k.lunge, clamp(Math.abs(k.nudge) * 6, 0, .45)), arms = dance === 0 ? 1 : 0, quick = soft(dived ? 70 : wKick > .5 ? 60 : k.shuffle > .3 ? 45 : 30);
+    const wKick = smooth((.62 - k.hit) / .24) * (1 - save) * (1 - Math.min(1, parry * 1.6)) * (joy || gutted || dived ? 0 : 1), t = k.run / (Math.PI * 2), tk = .29 + k.hit * 1.15;
+    k.w *= 1; const act = Math.max(k.lunge, clamp(Math.abs(k.nudge) * 6, 0, .45)), arms = dance === 0 ? 1 : 0, quick = soft(dived || parry > .02 ? 70 : wKick > .5 ? 60 : k.shuffle > .3 ? 45 : 30);
     if (!k.calm) k.calm = k.bones.slice(0, PACK.bones.length).map(b => b.quaternion.clone());
     PACK.bones.forEach((n, b) => {
       const q = tmpQ.copy(want[b]), upper = /Arm|Hand|Shoulder/.test(n);
@@ -3476,7 +3499,7 @@ function build() {
       if (k.trip > .02 && /Arm$/.test(n) && !/Fore/.test(n)) q.premultiply(tmpR.setFromEuler(euler.set(Math.sin(now * 15 + (n[0] === 'L' ? 0 : 2.4)) * .45 * k.trip, 0, (n[0] === 'L' ? -1 : 1) * .75 * k.trip)));       // off balance: arms flailing
       if (Math.abs(k.twist) > .01 && !dived && /^(LowerBack|Spine|Spine1)$/.test(n)) q.multiply(tmpR.setFromEuler(euler.set(0, k.twist / 3, 0)));
       if (n === 'Hips') q.premultiply(legsQ); else if (/^(LowerBack|Spine|Spine1)$/.test(n)) q.premultiply(backQ);
-      if (wKick > .01) q.slerp(upTo(clips.kick, tk, b, tmpR), wKick);
+      if (wKick > .01) { if (k.foot === KICKS) upTo(clips.kick, tk, b, tmpR); else { upTo(clips.kick, tk, OTHER[b], tmpR); tmpR.y *= -1; tmpR.z *= -1; } q.slerp(tmpR, wKick); }          // the other foot is the same kick in a mirror
       if (wFall > 0) { if (p.fall > 0) upTo(film, at, b, tmpR); else { upTo(film, at, OTHER[b], tmpR); tmpR.y *= -1; tmpR.z *= -1; } q.slerp(tmpR, wFall); }      // a negative number is the same fall in a mirror
       if (n === 'LeftHand' || n === 'RightHand') { const h = n[0] === 'L' ? 0 : 1; q.setFromAxisAngle(k.fingers[h * 15 + 6].axis, k.grip[h][2]); }     // the recordings have no real wrists
       k.bones[b].quaternion.copy(k.calm[b].slerp(q, /Arm|Hand/.test(n) && quick < soft(40) ? quick * (/Fore|Hand/.test(n) ? .62 : .8) : quick));        // the arms swing a little behind
@@ -3508,7 +3531,7 @@ function build() {
     }
     k.flap.value += dt * (2 + v * 2.6);
     k.up = (k.up || 0) + (y - (k.up || 0)) * soft(40); H.position.y = H.rest.y + k.up;
-    k.g.updateMatrix(); if (thrift < 3 && !fell) plant(k, v, dt, wKick > .25 || k.flew > .05 || dance > -1 || hop > .03 || wFall > 0 || p.stun > 0); const at1 = k.spots = k.spots || new Float32Array(66); for (let n = 0; n < 22; n++) { const e = bones[n].matrixWorld.elements; tmpV.set(e[12], e[13] + k.up - (k.low || 0), e[14]).multiplyScalar(k.S).applyMatrix4(k.g.matrix); at1[n * 3] = tmpV.x; at1[n * 3 + 1] = tmpV.y; at1[n * 3 + 2] = tmpV.z; }      // for the soft shadows
+    k.g.updateMatrix(); if (thrift < 3 && !fell) plant(k, v, dt, wKick > .25 || parry > .05 || k.flew > .05 || dance > -1 || hop > .03 || wFall > 0 || p.stun > 0); const at1 = k.spots = k.spots || new Float32Array(66); for (let n = 0; n < 22; n++) { const e = bones[n].matrixWorld.elements; tmpV.set(e[12], e[13] + k.up - (k.low || 0), e[14]).multiplyScalar(k.S).applyMatrix4(k.g.matrix); at1[n * 3] = tmpV.x; at1[n * 3 + 1] = tmpV.y; at1[n * 3 + 2] = tmpV.z; }      // for the soft shadows
   }
 
   const ray = new THREE.Raycaster(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), spot = new THREE.Vector3(), side0 = new THREE.Vector3(), side1 = new THREE.Vector3();
