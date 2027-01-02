@@ -388,9 +388,9 @@ function serve(toward) {
   }
   after = () => {
     for (const [b, way] of [[first, toward], [second, -toward]]) { b.vx = (Math.random() * 2 - 1) * 3; b.vz = 10 * way; b.vy = 3; }
-    aimCpu(); say(''); whistle();
+    aimCpu(); say(''); whistle(); turnOver();
   };
-  timer = 1.3;
+  timer = 1.3; turnOver();
 }
 function aimCpu() { cpu.err = (Math.random() * 2 - 1) * skill().miss; }
 
@@ -636,7 +636,7 @@ function helpAim() {
 function touch(p) {
   if (p.mate && (owner === p.side || p.rest > 0)) return;  // teammates never block their own side
   if (p.mate && safe()) return;
-  const size = sizeOf(p), arms = p.mate && locked() ? 0 : armsOf(p) * size + (p === cpu && linked() && !drill() ? Math.min(.8, net.late * LATE_REACH) : 0); // a locked pass is harder to cut out. A friend's keeper gets here late, so it reaches further
+  const size = sizeOf(p), arms = p.mate && locked() ? 0 : armsOf(p) * size + (!linked() || drill() ? 0 : evenNow() ? p === me && ball.vz > 8 ? Math.min(.3, net.fair.trip / 2000 * LATE_REACH) : 0 : p === cpu ? Math.min(.8, net.late * LATE_REACH) : 0); // a locked pass is harder to cut out. A friend's keeper gets here late, so it reaches further
   const px = p.x + clamp(ball.x - p.x, -arms, arms);
   let nx = ball.x - px, nz = ball.z - p.z, d = Math.hypot(nx, nz);
   if (d >= BODY + R || ball.y - R > TALL * size) return;
@@ -678,6 +678,7 @@ function touch(p) {
     p.kick = 1; thump(150 + Math.min(into, 30) * 2, clamp(into / 22, .15, .8));
     if (p === cpu) aimCpu();
   }
+  return into;
 }
 
 // Bounce off a round post or bar, given the ball's distance from its middle.
@@ -777,6 +778,7 @@ function shootNow() { if (follows()) net.shots++; else if (holder) holder.hold =
 
 // On the host: the friend's keeper goes where their browser says it is
 function moveFriend(dt) {
+  if (evenNow()) return moveOther(dt);
   const f = net && net.friend; if (!f) return run(cpu, 0, 0, 75, dt);
   if (frozen(-1)) cpu.vx = cpu.vz = 0; else if (sideSize > 1 || spare || holder !== cpu) glide(cpu, f, dt);
   cpu.x = clamp(cpu.x, -zone.x, zone.x); cpu.z = -clamp(-cpu.z, zone.front, zone.back);
@@ -787,6 +789,7 @@ function moveFriend(dt) {
 // Playing back what really happened looks smooth. Guessing ahead would run players past their turns and the ball through walls.
 // The delay grows when updates arrive unevenly, like on mobile data, and shrinks again when they are steady.
 function guestStep(dt) {
+  if (evenNow()) return fairStep(dt);
   moveHuman(me, keys, dt); if (mode === 'pens') me.z = clamp(me.z, L - 1.2, BOX.back);
   flight = holder ? 0 : flight + dt;
   const f = net.film; if (!f || !f.shots.length) return;
@@ -804,6 +807,104 @@ function guestStep(dt) {
   for (const [o, p, q] of [[first, a.g.ball, b.g.ball], [second, a.g.ball2, b.g.ball2]]) if (p && q) { const w = put(o, p, q); o.y = p.y + (q.y - p.y) * w; o.vy = p.vy; }
   if (holder) holder.held += dt;
 }
+// ---- Online 1v1: nobody waits for the other one's device ----
+// Both browsers work out the ball. Each player decides about their own kicks and saves, and shows them at once. A kick travels with the moment it happened:
+// the other browser goes back to that moment, and rolls the ball on until now. If both reached the ball before they heard of each other, the earlier touch counts.
+// Whoever defends a goal decides whether the ball went in. The host still counts the goals, and puts the ball back in the middle.
+// e: which turn with the ball this is. n: my touches in it. seen: the last touch of my friend that counts here. at: the moment the ball is at, on the host's clock
+const fair = () => net.fair ??= { on: false, e: 0, dead: true, base: null, n: 0, seen: 0, mine: [], hit: null, claim: 0, at: 0, path: [], off: { x: 0, y: 0, z: 0 }, shown: null, foe: null, shift: 0, trip: 0, pings: [], heardT: 0, heardAt: 0, lost: 0 };
+const evenNow = () => linked() && (guest() ? fair().on : sideSize === 1 && !racing() && !drill() && !spare && !isMatch());
+const sharedNow = () => performance.now() + fair().shift;
+const round4 = v => Math.round(v * 1e4) / 1e4, pack4 = b => [b.x, b.z, b.vx, b.vz, b.y, b.vy].map(round4), ballFrom = a => { a = Array.isArray(a) ? a : []; return { x: -num(a[0]), z: -num(a[1]), vx: -num(a[2]), vz: -num(a[3]), y: num(a[4]), vy: num(a[5]) }; };
+let hush = false;                // no sounds while the ball is rolled on
+function fairTick(dt) { const f = fair(), gap = sharedNow() - (f.at += dt * 1000); f.at += Math.abs(gap) > 60 ? gap : clamp(gap * .05, -1, 1); f.path.push([f.at, me.x, me.z, me.vx, me.vz]); if (f.path.length > 90) f.path.shift(); }
+// The host starts a new turn: a ball dropped in the middle, a kick-off, or a goal
+function turnOver() {
+  if (!linked() || guest() || !evenNow()) return; const f = fair(); if (Math.abs(sharedNow() - f.at) > 60) f.at = sharedNow();
+  Object.assign(f, { e: f.e + 1, dead: timer > 0, n: 0, seen: 0, mine: [], hit: null, lost: 0, path: [] }); f.base = { t: Math.round(f.at), b: pack4(first) }; net.sent = 0;
+}
+// I hit the ball. hard: how hard, for the sound and the kick on my friend's screen
+function hitBall(t, hard) {
+  const f = fair(); f.n++; f.mine.push([f.n, Math.round(t)]); if (f.mine.length > 24) f.mine.shift();
+  f.hit = { n: f.n, seen: f.seen, t: Math.round(t), b: pack4(first), hard: round2(hard) }; net.sent = 0;                 // tell it straight away
+}
+// Put the ball where it was at a moment, and roll it on until now. On the way it can still hit me where I was at the time. What you see slides over, it never jumps
+function recast(b, t, hits) {
+  const f = fair(), seen = f.shown || { ...first }; let s = clamp((f.at - t) / 1000, -.04, .8), at = t; Object.assign(first, b); inNet = 0; if (hits || b.z < cpu.z - .5) f.wait1 = null;
+  if (s < 0) { first.x += first.vx * s; first.z += first.vz * s; }
+  hush = true;
+  for (; s > 1e-4; s -= 1 / 120) {
+    const d = Math.min(s, 1 / 120); moveBall(d * pace()); at += d * 1000;
+    if (!inNet && Math.abs(first.z) > past()) inNet = Math.sign(first.z);
+    const w = hits && !f.dead && !inNet && f.path.find(q => q[0] >= at); if (!w) continue;
+    const now = { x: me.x, z: me.z, vx: me.vx, vz: me.vz }; [, me.x, me.z, me.vx, me.vz] = w; const hard = touch(me); Object.assign(me, now); if (hard > .6) hitBall(at, hard);
+  }
+  hush = false; const far = Math.hypot(seen.x - first.x, seen.z - first.z) > 9; for (const k of ['x', 'y', 'z']) f.off[k] = far ? 0 : seen[k] - first[k];
+}
+// Where to draw the ball: a correction fades within a moment, and a ball that reaches my friend waits at their body until their word about it arrives
+function showBall(dt) {
+  if (!linked() || !net.fair || !evenNow()) return first;
+  const f = fair(), o = f.shown = f.shown || { x: 0, y: 0, z: 0 }, close = 1 - clamp((Math.hypot(first.x - me.x, first.z - me.z) - .7) / 2.5, 0, 1);          // near me the picture must be exact soonest
+  const k = 1 - Math.min(1 - Math.exp(-dt * (13 + 20 * close)), (15 + 15 * close) * dt / (Math.hypot(f.off.x, f.off.z) + .01));
+  if (f.wait1 && (f.dead || inNet || (f.wait1.t += dt) > f.trip / 1000 + .07)) { f.wait1 = null; for (const a of ['x', 'y', 'z']) f.off[a] = o[a] - first[a]; }          // no word: they missed it
+  if (f.wait1) { o.x = cpu.x + f.wait1.x; o.z = cpu.z + f.wait1.z; o.y += (Math.max(R, first.y) - o.y) * Math.min(1, dt * 10); return o; }
+  for (const a of ['x', 'y', 'z']) { f.off[a] *= k; o[a] = first[a] + f.off[a]; } o.y = Math.max(R, o.y);
+  if (!f.dead && !inNet && o.y - R < TALL && first.vz < 0) { const dx = o.x - cpu.x, side = clamp(dx, -.4, .4), dz = o.z - cpu.z, d = Math.hypot(dx - side, dz); if (d < BODY + R && dz > 0) f.wait1 = { t: 0, x: dx, z: dz }; }
+  return o;
+}
+// My friend's player: where they are by now, judging from their last word
+function moveOther(dt) {
+  const f = fair(), n = f.foe; if (!n) return; const pull = 24, lead = clamp((sharedNow() - n.t) / 1000, 0, .16) * .75;
+  for (const k of ['x', 'z']) {
+    const w = 'v' + k, v = n[w], to = n[k] + v * lead; if (Math.abs(to - cpu[k]) > 4) { cpu[k] = to; cpu[w] = v; continue; }
+    cpu[w] += (pull * pull * (to - cpu[k]) + 2 * pull * (v - cpu[w])) * dt; cpu[k] += cpu[w] * dt;
+  }
+  cpu.x = clamp(cpu.x, -zone.x, zone.x); cpu.z = -clamp(-cpu.z, zone.front, zone.back);
+}
+// The friend's side of a step
+function fairStep(dt) {
+  const f = fair(); moveHuman(me, keys, dt); moveOther(dt); fairTick(dt); moveBall(dt * pace()); if (!f.dead) elapsed += dt;
+  if (Math.abs(first.z) > past() && !inNet) inNet = Math.sign(first.z);
+  if (f.dead) return;
+  if (inNet > 0) { f.claim = f.e; f.dead = true; net.sent = 0; return; }                                    // it is in my goal
+  if (!inNet) { const hard = touch(me); if (hard > .6) hitBall(f.at, hard); }
+}
+// What both sides tell each other about the ball and themselves
+function tellFair() {
+  const f = fair(); return { e: f.e, t: Math.round(sharedNow()), me: [me.x, me.z, me.vx, me.vz].map(round4), claim: f.claim, hit: f.hit && { ...f.hit, list: f.mine }, n: f.n, seen: f.seen,
+    ...(!inNet && { at: Math.round(f.at), b: pack4(first) }), ...(!guest() && { dead: f.dead = timer > 0, base: f.base }) };
+}
+function hearFair(q) {
+  const f = fair(), T = v => num(v, 1e13), whole = v => Number.isInteger(v) && v >= 0 ? Math.min(v, 1e9) : 0, w = Array.isArray(q.me) ? q.me : [];
+  f.foe = { x: -num(w[0]), z: -num(w[1]), vx: -num(w[2]), vz: -num(w[3]), t: T(q.t) };
+  if (guest() && whole(q.e) > f.e) {                                                                         // a new turn
+    Object.assign(f, { e: whole(q.e), dead: q.dead === true, n: 0, seen: 0, mine: [], hit: null, path: [] }); if (Math.abs(sharedNow() - f.at) > 60) f.at = sharedNow();
+    const b = ballFrom(q.base?.b); if (!(Math.abs(b.z) > past() && inNet === Math.sign(b.z))) recast(b, T(q.base?.t), true);
+  }
+  if (whole(q.e) !== f.e) return;
+  if (guest() && q.dead !== true && f.claim !== f.e) f.dead = false;
+  const h = q.hit, list = v => (Array.isArray(v) ? v.slice(-24) : []).filter(a => Array.isArray(a)).map(a => [whole(a[0]), T(a[1])]), soonest = l => Math.min(...l.map(a => a[1]));
+  if (h && whole(h.n) > f.seen && !f.dead && (guest() || timer <= 0)) {
+    const ours = soonest(f.mine.filter(a => a[0] > whole(h.seen))), his = soonest(list(h.list).filter(a => a[0] > f.seen));
+    if (his < ours || his === ours && guest()) {
+      const keep = f.mine.filter(a => a[0] <= whole(h.seen)); if (keep.length < f.mine.length) { f.hit = null; f.lost++; } f.mine = keep; f.seen = whole(h.n); owner = -1;
+      const hard = num(h.hard); if (hard > 2) { cpu.kick = 1; thump(150 + Math.min(hard, 30) * 2, clamp(hard / 22, .15, .8)); }
+      recast(ballFrom(h.b), T(h.t), true);
+    }
+  }
+  // The same touches on both sides: then the one whose half the ball is in knows best where it is
+  if (q.b && whole(q.n) === f.seen && whole(q.seen) === (f.mine.length ? f.mine[f.mine.length - 1][0] : 0)) { const b = ballFrom(q.b); if (b.z < 0 && !(guest() ? q.dead === true && inNet : f.dead)) recast(b, T(q.at), false); }
+  if (!guest() && whole(q.claim) === f.e && timer <= 0) goal(true);
+}
+// How long a message takes there and back, and how far apart the two clocks are
+const tellTime = () => { const f = fair(), now = performance.now(); return [round2(now), f.heardT, f.heardT ? round2(now - f.heardAt) : 0]; };
+function hearTime(k) {
+  if (!Array.isArray(k)) return; const f = fair(), now = performance.now(), t = num(k[0], 1e12), echo = num(k[1], 1e12); f.heardT = t; f.heardAt = now; if (!echo) return;
+  const trip = clamp(now - echo - num(k[2], 1e6), 0, 5000); f.pings.push([trip, t + trip / 2 - now]); if (f.pings.length > 60) f.pings.shift();
+  f.trip = f.trip ? f.trip + (trip - f.trip) * .06 : trip; if (!guest()) return;
+  const want = f.pings.reduce((a, b) => b[0] < a[0] ? b : a)[1]; f.shift = f.pings.length < 2 || Math.abs(want - f.shift) > 40 ? want : f.shift + (want - f.shift) * .1;          // the quickest message tells the clocks best
+}
+const lagText = () => { if (!net.fair?.trip) return ''; const ms = Math.max(5, Math.round(net.fair.trip / 10) * 10); return (ms < 90 ? 'Good' : ms < 180 ? 'OK' : 'Slow') + ' internet, ' + ms + ' ms' + (net.relayed ? ', relay' : ''); };
 const round2 = v => Math.round(v * 100) / 100, pack = o => [o.x, o.z, o.vx, o.vz].map(round2), packBall = b => [...pack(b), round2(b.y), round2(b.vy)];
 // What only some games have, for the friend's screen
 function extras() {
@@ -821,21 +922,24 @@ function sendNet(now) {
     : { n: net.seq, t: Math.round(performance.now()), game: mode, match: net.match, men: [me, ...mates].map(pack), ball: packBall(first), kick: [me, cpu, ...mates].map(p => round2(p.kick)), hold: all.indexOf(one.holder), to: all.indexOf(first.to), back, shapes: [shapes.indexOf(shape[1]), shapes.indexOf(shape[-1])], size: sideSize, you: pack(cpu),
         aim: aimX, party, inNet: one.inNet, owner: one.owner, us, them, over: state === 'over', shout: $('shout').textContent, noises: net.noises,
         ...(two && { ball2: packBall(second), hold2: all.indexOf(two.holder) }), ...extras() };
+  m.k = tellTime(); if (evenNow()) m.fair = tellFair();
   try { net.conn.send(m); } catch {}
 }
 function hearNet(m) {
   if (!net || !m || typeof m !== 'object' || !(m.n > net.last)) return;
   if (!net.last && !net.relayed) net.keepOnly();
-  net.last = m.n; net.heard = performance.now();
+  net.last = m.n; net.heard = performance.now(); hearTime(m.k);
   const body = (a, s) => { a = Array.isArray(a) ? a : []; return { x: s * num(a[0]), z: s * num(a[1]), vx: s * num(a[2]), vz: s * num(a[3]) }; };
   if (net.role === 'host') {
     if (racing()) hearRace(m);
     net.friend = !m.me ? null : { ...body(m.me, -1), aim: -num(m.aim), shots: num(m.shots, 1e9), passes: num(m.passes, 1e9), passTo: Number.isInteger(m.passTo) ? clamp(m.passTo, 0, 9) : 0, back: m.back === true };
     if (m.seen > 0) net.late += (clamp((performance.now() - num(m.seen, 1e12)) / 1000, 0, .4) - net.late) * .1; // how old the picture is that your friend reacts to
     if (num(m.again, 1e9) > net.again) { net.again = num(m.again, 1e9); if (state === 'over') startOnline(); }
+    else if (m.fair && typeof m.fair === 'object' && evenNow() && state === 'playing') hearFair(m.fair);
     return;
   }
   if (m.game === 'targets' || m.game === 'hero') { net.film = null; joinGame(m); return hearRace(m); }
+  fair().on = !!m.fair && typeof m.fair === 'object' && m.size === 1; if (fair().on) { net.film = null; heed(m); if (state === 'playing') hearFair(m.fair); return; }
   // Keep the update for playback. offset: how far the host's clock is behind, seen from the quickest update lately. wobble: how uneven the rest are
   const now = performance.now(), t = num(m.t, 1e12), spots = Array.isArray(m.men) ? m.men : [], ballOf = b => ({ ...body(b, -1), y: num(b?.[4]), vy: num(b?.[5]) });
   const g = { men: [body(spots[0], -1), ...flip.map(i => body(spots[i + 1], -1))], you: body(m.you, -1), ball: ballOf(m.ball), ball2: m.ball2 ? ballOf(m.ball2) : null };
@@ -869,10 +973,10 @@ function heed(m) {
   joinGame(m);
   const kick = Array.isArray(m.kick) ? m.kick : [];
   if (m.size !== sideSize && [1, 3, 5].includes(m.size)) { setTeams(m.size); lineUp(); }   // the host picks the team size
-  [cpu, me, ...flip.map(i => mates[i])].forEach((p, i) => { if (num(kick[i]) > p.kick + .3) p.kick = num(kick[i], 1); });
+  const even = fair().on; if (!even) [cpu, me, ...flip.map(i => mates[i])].forEach((p, i) => { if (num(kick[i]) > p.kick + .3) p.kick = num(kick[i], 1); });
   const who = n => Number.isInteger(n) && n >= 0 && n < 10 ? all[flipAll[n]] : null, h = who(m.hold), list = v => Array.isArray(v) ? v.slice(0, 60) : [];
   spare = m.ball2 ? { ball: second, holder: who(m.hold2), owner: 0, inNet: 0, idle: 0 } : null;
-  clock = Math.max(0, num(m.clock, 999)); elapsed = Math.max(0, num(m.lasted, 1e4));
+  clock = Math.max(0, num(m.clock, 999)); elapsed = Math.max(0, num(m.lasted, 1e4)) + (even && !m.fair.dead ? net.fair.trip / 2000 : 0);
   if (mode === 'crazy') { rule = Object.keys(RULES).includes(m.rule) ? m.rule : ''; R = rule === 'giant' ? .85 : BALL; }
   const powers = Object.keys(POWERS);
   fx = list(m.fx).filter(e => Array.isArray(e) && powers.includes(e[0])).map(e => ({ kind: e[0], side: -Math.sign(num(e[1])), left: num(e[2]) }));
@@ -885,13 +989,13 @@ function heed(m) {
   ball.to = who(m.to);
   if (h !== holder) { holder = h; if (h) { h.held = 0; h.aim = hover = null; back = false; setAim(0); } }
   if (h && h.side < 0) { setAim(-num(m.aim)); back = m.back === true; }
-  party = -Math.sign(num(m.party)); inNet = -Math.sign(num(m.inNet)); owner = -Math.sign(num(m.owner));
+  party = -Math.sign(num(m.party)); if (!even) { inNet = -Math.sign(num(m.inNet)); owner = -Math.sign(num(m.owner)); }
   if (Array.isArray(m.shapes)) { shape[1] = shapes[m.shapes[1]] || shapes[0]; shape[-1] = shapes[m.shapes[0]] || shapes[0]; }
   const text = String(m.shout || '').slice(0, 20); if ($('shout').textContent !== text) say(text);
   if (us !== num(m.them) || them !== num(m.us)) { us = num(m.them); them = num(m.us); showScore(); cheer = 1.8; }
   for (const q of Array.isArray(m.noises) ? m.noises : []) if (Array.isArray(q) && q[0] > net.noise) {
     net.noise = q[0];
-    if (q[1] === 'thump') thump(clamp(num(q[2], 900), 40, 900), clamp(num(q[3]), .02, .8)); else if (q[1] === 'whistle') whistle(); else if (q[1] === 'end') whistle(true); else if (q[1] === 'roar') roar(q[2] !== 0); else if (q[1] === 'chime') chime();
+    if (q[1] === 'thump') { if (!even) thump(clamp(num(q[2], 900), 40, 900), clamp(num(q[3]), .02, .8)); } else if (q[1] === 'whistle') whistle(); else if (q[1] === 'end') whistle(true); else if (q[1] === 'roar') roar(q[2] !== 0); else if (q[1] === 'chime') chime();
   }
   const now = m.over ? 'over' : 'playing';
   if (state !== now) { state = now; show(); }
@@ -957,7 +1061,7 @@ async function goOnline(role, code) {
   endNet(); wakeSound();
   const mine = net = { role, code, open: false, conn: null, peer: null, relays: [], relayed: false, heard: 0, sent: 0, seq: 0, last: 0, shots: 0, used: 0, passes: 0, passed: 0, passTo: 0, again: 0, noises: [], noise: 0, friend: null, film: null,
     match: 0, game: '', wins: [0, 0], levels: [], done: false, foe: { at: 1, done: false }, late: 0 }; // match: counts the games you play in a row
-  const live = () => net === mine, host = role === 'host', name = 'soccer-pong-6-' + code, id = newCode() + newCode();
+  const live = () => net === mine, host = role === 'host', name = 'soccer-pong-7-' + code, id = newCode() + newCode();
   note(host ? 'Setting up your game...' : 'Joining ' + code + '...'); show();
   const keepOnly = mine.keepOnly = via => { mine.relays.forEach(r => { if (r !== via) r.close(); }); mine.relays = via ? [via] : []; };
   const begin = conn => {                          // the two players are linked
@@ -1080,7 +1184,7 @@ function goal(mine) {
     serve(mine ? -1 : 1);
     if (rule) say(RULES[rule] + '!');
   };
-  timer = 1.7;
+  timer = 1.7; turnOver();
 }
 
 // ---- Penalties and target practice: one kick at a time ----
@@ -1175,7 +1279,7 @@ function step(dt) {
   if (mode === 'hero') return heroStep(dt);
   if (isMatch()) return matchStep(dt);
   if (drill()) return drillStep(dt);
-  moveMe(dt); moveCpu(dt);
+  moveMe(dt); moveCpu(dt); const even = evenNow(); if (even) fairTick(dt);
   for (let n = spare ? 2 : 1; n--;) {
     moveMates(dt);
     if (!holder) moveBall(dt * pace());
@@ -1190,7 +1294,7 @@ function step(dt) {
   elapsed += dt;
   for (const side of [1, -1]) if ((reshape[side] -= dt) <= 0 && !holder) newShape(side);
   if (noteLeft > 0 && (noteLeft -= dt) <= 0) say('');
-  if (mode === 'timed' && clock > 0) {
+  if (mode === 'timed' && clock > 0 && !inNet) {
     clock = Math.max(0, clock - dt);
     if (!clock) { if (us !== them) return finish(); whistle(); }
   }
@@ -1198,14 +1302,18 @@ function step(dt) {
   for (let n = spare ? 2 : 1; n--;) {
     if (holder) idle = 0;
     else {
-      touch(me); touch(cpu); men.forEach(touch);
+      if (even) {                                                                                            // each player decides about their own touches, and about their own goal
+        if (!inNet && Math.abs(ball.z) > past()) inNet = Math.sign(ball.z); if (inNet > 0) return goal(false);
+        if (inNet) { if ((net.fair.wait = (net.fair.wait || 0) + dt) > 1.5) goal(true); return; } net.fair.wait = 0;
+        const hard = touch(me); if (hard > .6) hitBall(net.fair.at, hard);
+      } else { touch(me); touch(cpu); men.forEach(touch); }
       if (Math.abs(ball.z) > past()) return goal(ball.z < 0);
       // A ball trapped in one spot, like in a corner: the closest player wins it
       if (!(Math.hypot(ball.x - ball.ax, ball.z - ball.az) < 2.5)) { ball.ax = ball.x; ball.az = ball.z; ball.trapped = 0; }
       else if ((ball.trapped += dt) > 1.5) {
         const by = m => Math.hypot(m.x - ball.x, m.z - ball.z), m = [me, cpu, ...men].filter(m => !spare || !m.mate || m.half > 0 === ball.id > 0).sort((a, b) => by(a) - by(b))[0];
         ball.trapped = 0;
-        if (sideSize === 1) { if (Math.abs(ball.z) > L - 1.6) { const n = Math.hypot(ball.x, ball.z) / 9; ball.vx = -ball.x / n; ball.vz = -ball.z / n; ball.vy = 3; } }   // nobody can get behind it there: it bounces back into play
+        if (sideSize === 1) { if (Math.abs(ball.z) > L - 1.6) { const n = Math.hypot(ball.x, ball.z) / 9; ball.vx = -ball.x / n; ball.vz = -ball.z / n; ball.vy = 3; if (even) hitBall(net.fair.at, 0); } }   // nobody can get behind it there: it bounces back into play
         else if (by(m) < 2.5 && !frozen(m.side)) take(m);
       }
       // If the ball gets stuck, drop a new one in the middle.
@@ -1920,8 +2028,9 @@ function showInfo() {
     targets: time(clock) + (linked() ? '' : ', best ' + Math.max(us, bestNow()))
   }[mode];
   const [a, b] = mode === 'duel' ? ['Red', 'Blue'] : ['You', linked() ? 'Friend' : 'CPU'];
-  const all = html && sideSize === 1 ? '<div>' + html + '</div><div class="f">1v1</div>' : html && !drill() && mode !== 'hero' ? '<div>' + html + '</div><div class="f"><b>' + a + '</b>' + shape[1].name + '</div><div class="f"><b>' + b + '</b>' + shape[-1].name + '</div>' : html;
-  if (all !== infoNow) { $('info').innerHTML = infoNow = all; $('info').hidden = !all; }
+  const lag = linked() && html ? lagText() : '', all = html && sideSize === 1 ? '<div>' + html + '</div><div class="f">1v1</div>' : html && !drill() && mode !== 'hero' ? '<div>' + html + '</div><div class="f"><b>' + a + '</b>' + shape[1].name + '</div><div class="f"><b>' + b + '</b>' + shape[-1].name + '</div>' : html;
+  const whole1 = all && lag ? all + '<div class="f">' + lag + '</div>' : all;
+  if (whole1 !== infoNow) { $('info').innerHTML = infoNow = whole1; $('info').hidden = !whole1; }
 }
 // The end of a game with a friend: a title and what happened
 function endedOnline(score) {
@@ -2270,6 +2379,7 @@ function play(name, many, vol, { x, z, rate = 1, wait = 0, lasts = 0, bend = .05
 }
 // f says what was hit: 620 a post, 230 or 320 a board, 90 the ground, 140 a soft touch, anything else a kick
 function thump(f, vol) {
+  if (hush) return;
   noise('thump', Math.round(f), Math.round(vol * 100) / 100); const at = { x: ball.x, z: ball.z };
   if (f === 620) { play('post', 2, .9, at); play('board', 2, .35, at); return ooh(.9); }
   if (f === 230 || f === 320) return play('board', 3, .2 + vol * 1.1, { ...at, rate: 1.12 - vol * .3 });
@@ -3805,7 +3915,7 @@ function build() {
         g.position.set(b.x, 0, b.z);
         g.rotation.x = b.down ? -Math.min(1, (1.1 - b.down) * 6, b.down * 5) * 1.5 : 0; // knocked flat, then back up
       });
-      orb.position.set(first.x, first.y, first.z); orb2.position.set(second.x, second.y, second.z);
+      { const o = showBall(dt); orb.position.set(o.x, o.y, o.z); } orb2.position.set(second.x, second.y, second.z);
       // Bits of grass fly up from slides, tackles and sprinting boots
       if (live && isMatch()) for (const m of men) { const k = m.slide > .25 ? 34 : m.tackle > .3 ? 26 : Math.hypot(m.vx, m.vz) > 6.6 ? 5 : 0; if (k && Math.random() < dt * k) { const c = clods[clodAt = (clodAt + 1) % clods.length]; Object.assign(c, { x: m.x + m.fx * (m.slide ? .5 : -.2) + (Math.random() - .5) * .3, y: .04, z: m.z + m.fz * (m.slide ? .5 : -.2) + (Math.random() - .5) * .3, vx: m.vx * .25 + (Math.random() - .5) * 1.6, vy: 1 + Math.random() * 1.7, vz: m.vz * .25 + (Math.random() - .5) * 1.6, t: .7 }); } }
       clods.forEach((c, i) => { if (c.t > 0) { c.t -= dt; c.vy -= 7 * dt; c.x += c.vx * dt; c.y = Math.max(.015, c.y + c.vy * dt); c.z += c.vz * dt; } dummy.position.set(c.x, c.t > 0 ? c.y : -5, c.z); dummy.rotation.set(c.t * 9, c.t * 7, 0); dummy.updateMatrix(); turfBits.setMatrixAt(i, dummy.matrix); }); turfBits.instanceMatrix.needsUpdate = true;

@@ -44,6 +44,10 @@ Press **Play a friend online**, pick a game, create it and send your friend the 
 
 The browser of the player who created the game runs the match and sends it to the other one. To make up for the delay, penalties at the friend's goal fly a little slower and the friend's keeper reaches a little further.
 
+In **1v1** both players are equal. Each browser works out the ball itself, and your own kicks and saves count on your screen at once. A kick travels with the moment it happened, and the other browser rolls the ball on from there. If both reach the ball before they hear of each other, the earlier touch counts. The player who defends a goal decides whether the ball went in. The host only counts the goals and starts each kick-off.
+
+The box in the corner shows how long a message takes to your friend and back, and whether it goes through a relay.
+
 Online games connect the two browsers directly with [PeerJS](https://peerjs.com) 1.5.4 (MIT licence, see `peerjs-LICENSE.txt`). Its free public service introduces the players to each other. When a direct link is not possible, moves go through a free public MQTT service instead (EMQX or HiveMQ).
 
 The full match with joysticks (`match`) is switched off: its code is still in `index.html`, but it has no button.
